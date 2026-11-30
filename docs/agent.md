@@ -51,7 +51,7 @@ Every decision is signed with the node's approval key and written to an audit lo
 | Approval key | Signs the node's decisions and its partials |
 | Encryption key | Jobs are encrypted for it |
 
-Both are made inside the node and never leave it. Their fingerprints are in the site list, so editors know which keys belong to which node.
+Both are made inside the node and never leave it. Their public halves stay on the TRE's own site: the agent exports the node's public document (`biochef.node.v1`), which the TRE serves at `/.well-known/biochef-node.json`. The site list holds only where to fetch it, so editors and other nodes read a node's keys from the node's own site.
 
 ## Datasets
 
