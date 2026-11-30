@@ -131,7 +131,7 @@ To test against the real LS Login before relying on it:
 Still to decide:
 
 - **Licenses.** Where the editor reads each node's REMS licenses from, to show them before the member accepts.
-- **A new study version.** Which changes need the DACs again. Starting point: a change that only narrows a study (an earlier `ends_at`, a member or a dataset removed, tighter output rules) needs nobody, and the node approves and signs it by itself, as it already does for parameter values within a recipe's limits. A change to the goal is for the people who run each DAC.
+- **A new study version.** Which changes need the DACs again. Starting point: a change that only narrows a study (an earlier `ends_at`, a member or a dataset removed, tighter output rules) needs nobody, and the node approves and signs it by itself, as [architecture.md](architecture.md) describes for parameter values within a recipe's limits. A change to the goal is for the people who run each DAC.
 - **A compromised browser or PC.** The editor holds the member's keys and gets their tokens, so whoever controls the member's browser or machine can act as them. This stays open.
 
 ## Locally
