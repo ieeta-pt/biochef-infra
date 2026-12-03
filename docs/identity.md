@@ -6,7 +6,7 @@ This doc covers how people, their keys, nodes and data access are authenticated 
 
 | Service | Role |
 |---|---|
-| LS Login | The identity provider, always: every researcher logs in with it, in production and locally (its test instance). It issues the ID token that ties a member's keys to them, and the Passport with the visas; where each node gets the visas is [open](#visas) |
+| LS Login | The identity provider, always: every researcher logs in with it, in production and locally (its test instance). It issues the ID token that ties a member's keys to them, and the Passport with the visas, which each node fetches itself ([Visas](#visas)) |
 | BioChef Keycloak | Sits in front of LS Login: brokers it as its only identity provider, issues BioChef's own tokens, which the coordinator trusts, and keeps the login session. It is never an identity provider itself |
 
 ## What needs an identity
@@ -16,7 +16,7 @@ This doc covers how people, their keys, nodes and data access are authenticated 
 | Researcher | Editor → coordinator | LS Login, through BioChef's Keycloak |
 | Member's keys | Editor → coordinator → each node | An LS Login ID token that names the member and binds their signing and result keys; each node checks it before approving a study |
 | Node (agent) | Agent → coordinator | mTLS at `sites.coordinator.biochef.app`, with a per-site certificate from the federation PKI; the agent checks the coordinator's certificate against the federation CA |
-| Data access | Agent → local data or CEGA/FEGA | GA4GH visas, checked at the node; whether they come in the job or the node fetches them from LS Login is [open](#visas). For EGA data, how the node gets the member's token for CEGA/FEGA is [open](#visas) too |
+| Data access | Agent → local data or CEGA/FEGA | GA4GH visas, which the node fetches from LS Login with the member's token sealed to it, and checks itself ([Visas](#visas)). FEGA takes the same token; whether Central EGA does is open |
 | Data manager | Approves studies and workflows in the agent page, inside the TRE | The TRE's own login; the node's approval key signs |
 | CI | Tools hub → Sigstore, registry | GitHub OIDC and registry credentials |
 
@@ -28,7 +28,7 @@ Researchers never talk to the agent, and the registry needs no login. A person's
 2. Keycloak sends the researcher straight to LS Login: the `biochef` realm has LS Login as its only identity provider, and its browser flow uses the *Identity Provider Redirector*. Researchers never see a Keycloak form.
 3. Keycloak issues the BioChef tokens.
 4. The editor calls the coordinator with the Keycloak token; the coordinator validates issuer, JWKS and audience.
-5. Where each node gets the member's visas is open: inside the job, or fetched by the node from LS Login ([Visas](#visas)). Each node checks them itself either way.
+5. Each node fetches the member's visas from LS Login itself, with a refresh token the member sealed to it ([Visas](#visas)).
 
 ## Tying a member's keys to them
 
@@ -47,7 +47,7 @@ A node trusts a job because it is signed with a member's key, so each node has t
 
    It serializes the object with RFC 8785 (JSON Canonicalization Scheme) to UTF-8 bytes, takes their SHA-256, and encodes the 32 bytes as base64url without padding, 43 characters. That string is the nonce. Keys in any other form are refused, not normalised, by `PUT /me/keys` and by each node: a normalised key would hash to something the member never signed in for. The [test vector](#nonce-test-vector) is below.
 3. The keys and the token travel with the member in every study version.
-4. Before the data manager approves a study version, the agent page checks each member's token: its signature against LS Login's keys, its audience (the editor), its `sub` against the member's LS AAI identifier, its nonce against the hash of the keys listed for that member, and its expiry. Once the site list carries LS Login's key history, an expired token is accepted if it is signed with one of the keys in it. Until then, the agent accepts only unexpired tokens and says so on the page. The page then shows the token's `name`, so the data manager sees who they approve.
+4. Before the data manager approves a study version, the agent page checks each member's token: its signature against LS Login's keys, its audience (the editor), its `sub` against the member's LS AAI identifier, its nonce against the hash of the keys listed for that member, and its expiry. Once the site list carries LS Login's key history, an expired token is accepted if it is signed with one of the keys in it. Until then, the agent accepts only unexpired tokens. Every member who runs jobs is verified before the data manager can approve the version, and the page then shows each token's `name`, so the data manager sees who they approve. The token lasts about an hour. A member whose token expired may still be verified from the ID token of the node's first renewal of their sealed token ([Visas](#visas), step 3), but that has been seen on the mock LS Login only, so it is [open](#open).
 5. The signed site list keeps the history of LS Login's keys, so a node can still check a token after LS Login rotates its keys.
 
 ```mermaid
@@ -64,13 +64,14 @@ sequenceDiagram
   E->>L: ID token for the member's keys (openid profile, nonce = hash of the keys)
   E->>C: PUT /me/keys: signing key, result key, ID token
   C->>C: validate the Keycloak token: issuer, JWKS, audience
-  E->>C: job with the Keycloak token, encrypted per node (option A, open: visas inside)
+  E->>C: acceptance: per node, the hash of a refresh token sealed to that node
+  E->>C: job with the Keycloak token, encrypted per node
   A->>C: poll over mTLS
-  C-->>A: study version with the members' keys and tokens, and the encrypted task
+  C-->>A: study version with the members' keys and ID tokens, acceptances, sealed tokens, and the encrypted task
   A->>A: check each member's ID token: LS Login keys, audience, sub, nonce, expiry
-  A->>L: option B (open): the member's visas, with the node's own LS Login client
+  A->>L: renew the member's refresh token, then fetch the Passport
   L-->>A: Passport
-  A->>A: check each visa: pinned issuer, the dataset's visa value, max age, belongs to the member
+  A->>A: check each visa: pinned issuer, the dataset's visa value, max age, belongs to the member; then the REMS entitlement
 ```
 
 ### Nonce test vector
@@ -102,18 +103,36 @@ ZU6yVFLLXiQ1WErqbRJRX9gXa47goE8iHMpLPnozw4A
 
 Each node checks the member's visas for every dataset a job reads: each visa's issuer, that its value is exactly the dataset's visa value, its age, and that it belongs to the member. The dataset ID is the node's own name for the data, and visas don't carry it; local policy binds each dataset to the visa value the DAC issues for it ([agent.md](agent.md#datasets)). A visa belongs to the member when its `sub` is the member's LS AAI identifier, or is linked to it by a LinkedIdentities visa from a trusted issuer. Without that last check, any valid visa for the dataset would pass.
 
-**Open: where the node gets the member's visas and token.** The checks above hold either way. The LS Login refresh token test decides between:
+**Decided: each node fetches the member's visas itself.** This was open between putting the visas inside the job (A) and each node fetching them (B). We chose B because:
 
-| | A. Inside the job | B. Fetched by each node |
-|---|---|---|
-| How | The editor puts the member's visas in the job, encrypted per node | Each node's agent fetches them with its own LS Login client and the member's offline access |
-| Local data | Works | Works |
-| Data served by the GDI starter kit | Doesn't work: its download service takes the member's token and fetches the visas itself | Works |
-| Member's token for remote data (CEGA/FEGA) | In the job, encrypted per node | Fetched by the node itself |
-| Which token | FEGA, through the starter kit: the LS Login token. Central EGA: open, whether it takes the same token | Same as A |
-| Trade-off | The editor has to get the member's Passport, and how it does is still open | Each node keeps a long-lived credential per member, and each member consents once per node |
+- Data served by the GDI starter kit needs it: its download service takes the member's token and fetches the visas itself, so visas inside the job can't reach that data. FEGA works the same way; whether Central EGA takes the same token is still open.
+- Visas are fresh at every run, so a DAC revoking access stops the next run. Visas copied into a job stay valid until they expire.
+- The editor never has to get the member's Passport.
+- It works against the mock LS Login in tre-simulation: refresh with `offline_access`, rotation, revoke, one token per node with `prompt=none`, the REMS visa in the Passport once the DAC approves, and an archive download with a renewed token. Only the mock: what the real LS Login does is [open](#open).
 
-Nodes never use the Keycloak token as authorization; they rely on the members' ID tokens, the visas and mTLS.
+The cost is a long-lived credential per member at each node, and each member who runs jobs consents once per node. That credential can do more than this node needs. The editor is a public client, so whoever holds a refresh token can renew it with no secret. With `ga4gh_passport_v1`, its access token works at any service that takes LS Login, not only at this node's archive. So a token that leaks from a node lets its holder act as the member wherever LS Login is accepted, until it is revoked or the study ends. Sealing it to one node, rotation and revocation at `ends_at` narrow that; they don't remove it ([Open](#open)). It is kept contained like this:
+
+1. **One token per node.** For each node, the editor gets a code with `prompt=none` (no second login) and the same nonce as the ID token that binds the member's keys. It exchanges the code as its public client with the `offline_access` and `ga4gh_passport_v1` scopes, and seals the refresh token with age to the node's key. No node can open another node's token.
+2. **Acceptances.** Every member who runs jobs, the proposer included, signs an acceptance of the study version: its digest and, per node, the SHA-256 of their sealed token. Members who only receive results sign none and give only a result key. Acceptances sit beside the study version, not inside it, so a member can accept later without a new version. An acceptance is tied to one version's digest, so a new version means every member who runs jobs accepts again, with new tokens, and each node files new REMS applications.
+3. **Opening.** The node checks the sealed token against the acceptance's hash, opens it, renews it once, requires the ID token's `sub` to be the member's LS AAI identifier, and stores it encrypted to its own key. The mock LS Login keeps the login's nonce on renewal, so there that fresh ID token also ties the member's keys to them when their first one has expired; the real one may not ([Open](#open)). It then files a REMS application in the member's name, with the study attached; the DAC's approval there puts the visa in the member's Passport. A member is bound only by terms they saw: the node accepts in REMS only the licenses the member's acceptance names, by id and by the SHA-256 of the text the editor showed them. Until the editor does that, the node accepts none, and an application with licenses waits as a draft the member can finish in REMS. Tokens never go in the environment, logs or a run's workspace.
+4. **Renewal and revocation.** The node renews each token at least every 25 days (LS Login's last 31) and revokes it at the study's `ends_at`, and when its study version can no longer run there (replaced, withdrawn or refused). The mock LS Login rotates the token on every renewal, so if a copy is used elsewhere, the node's next renewal is refused. The node then stops runs for that member and alerts the data manager. The node never closes a REMS application: when the DAC approves a member's application for a new version, it closes that member's older ones by hand and sets the entitlement's end to the study's `ends_at`. To help, the node's application lists the member's older applications still open; until they are closed, an older visa still works elsewhere, but the node honours only the application for the version a member runs under.
+5. **Each run.** The node renews the token, fetches the Passport and checks the visas as above. It also asks REMS that the member is still entitled to each dataset, which doesn't depend on how fresh the broker's visas are, and requires the member's own application for this study version to be approved: REMS entitles per dataset, so another version's approval would count otherwise.
+
+Nodes never use the Keycloak token as authorization; they rely on the members' ID tokens, their sealed tokens, the visas and mTLS.
+
+### Open
+
+To test against the real LS Login before relying on it:
+
+- **Identity from the first renewal.** OpenID Connect Core 12.2 says an ID token from a refresh SHOULD NOT carry a nonce, so the real LS Login may not send it. Until it is tested, every member who runs jobs is verified before approval, and a member whose binding token expired waits.
+- **One token per node.** Whether LS Login can limit a token to one node, and `prompt=none` on the real LS Login.
+- **Lifetime and rotation.** Whether the 31 days restart on each renewal, and whether the real LS Login rotates the token on every renewal.
+
+Still to decide:
+
+- **Licenses.** Where the editor reads each node's REMS licenses from, to show them before the member accepts.
+- **A new study version.** Which changes need the DACs again. Starting point: a change that only narrows a study (an earlier `ends_at`, a member or a dataset removed, tighter output rules) needs nobody, and the node approves and signs it by itself, as [architecture.md](architecture.md) describes for parameter values within a recipe's limits. A change to the goal is for the people who run each DAC. If a version that only narrows passes without a new approval, the node keeps the old one.
+- **A compromised browser or PC.** The editor holds the member's keys and gets their tokens, so whoever controls the member's browser or machine can act as them. This stays open.
 
 ## Locally
 
@@ -122,7 +141,7 @@ Nodes never use the Keycloak token as authorization; they rely on the members' I
 | Item | Detail |
 |---|---|
 | LS Login | Its test instance, with test accounts. Nobody logs in to Keycloak directly |
-| Clients at LS Login | The local Keycloak (confidential, for the brokered login) and the editor (public, for the ID token that ties a member's keys), both with `*.biochef.localhost` redirects |
+| Clients at LS Login | The local Keycloak (confidential, for the brokered login) and the editor (public, for the ID token that ties a member's keys and the tokens sealed to each node), both with `*.biochef.localhost` redirects |
 | Keycloak | `auth.biochef.localhost`, behind Caddy |
 | Mode | `start-dev`, re-importing the realm on every start, so each run is identical |
 | Realm | `biochef`: LS Login's test instance as its only identity provider, client `editor` (public, PKCE, redirect `https://biochef.localhost/*`), audience `coordinator`. No local users |

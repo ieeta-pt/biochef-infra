@@ -27,7 +27,7 @@ A task runs only if all of these hold, checked in this order:
 6. It is not a replay. The same task delivered again joins the first run, or gets the same refusal.
 7. It decrypts with the node's encryption key.
 8. The workflow rebuilt from the decrypted tools and values has the digest the member signed.
-9. For every dataset it names, the member has a visa whose value is exactly the dataset's visa value, and that visa belongs to the member. Whether the visas come in the job or the agent fetches them from LS Login is still open ([identity.md](identity.md#visas)).
+9. For every dataset it names, the member has a visa whose value is exactly the dataset's visa value, and that visa belongs to the member. The agent fetches the visas from LS Login with the member's token sealed to this node, and asks REMS that the member is still entitled ([identity.md](identity.md#visas)).
 10. Every dataset it names is bound to data on this node.
 
 ## The agent page
@@ -51,7 +51,7 @@ Every decision is signed with the node's approval key and written to an audit lo
 | Approval key | Signs the node's decisions and its partials |
 | Encryption key | Jobs are encrypted for it |
 
-Both are made inside the node and never leave it. Their fingerprints are in the site list, so editors know which keys belong to which node.
+Both are made inside the node and never leave it. Their public halves stay on the TRE's own site: the agent exports the node's public document (`biochef.node.v1`), which the TRE serves at `/.well-known/biochef-node.json`. The site list holds only where to fetch it, so editors and other nodes read a node's keys from the node's own site.
 
 ## Datasets
 

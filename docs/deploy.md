@@ -52,11 +52,13 @@ Who opens each connection, and how it is authenticated ([draw.io](diagrams/05-se
 | 6 | Editor → registry | OCI over HTTPS | Anonymous | Catalogue, site list, descriptors, tools |
 | 7 | Agent → `sites.coordinator.` | HTTPS + mTLS | Client certificate from the federation PKI; the agent checks the server certificate against the federation CA, not a pinned certificate | Polls, agent states, tasks, encrypted partials |
 | 8 | Agent → registry (avenue A) | OCI over HTTPS | Anonymous; signatures checked offline | Tools by digest |
-| 9 | Agent → CEGA/FEGA (remote mode) | htsget | The member's token (for FEGA, the LS Login token); how the node gets it is open ([identity.md](identity.md#visas)) | Data slices |
+| 9 | Agent → CEGA/FEGA (remote mode) | htsget | The member's LS Login token, renewed from the copy sealed to the node ([identity.md](identity.md#visas)); whether Central EGA takes it is open | Data slices |
 | 10 | CI → registry | OCI push | Robot account (CI secret) | Signed tools, catalogue |
 | 11 | CI → Sigstore | HTTPS | GitHub OIDC (keyless) | Signatures, transparency log |
 | 12 | Operator → server | SSH | Key, from IEETA or the VPN only | Admin, tunnels to the databases |
-| 13 | Editor → LS Login | OIDC | Public client, `openid profile` scopes | The ID token that ties the member's keys to them ([identity.md](identity.md#tying-a-members-keys-to-them)) |
+| 13 | Editor → LS Login | OIDC | Public client, `openid profile` scopes; `offline_access` and `ga4gh_passport_v1` for the token sealed to each node | The ID token that ties the member's keys to them ([identity.md](identity.md#tying-a-members-keys-to-them)), and one refresh token per node |
+| 14 | Agent → LS Login | OIDC token and userinfo | The member's refresh token sealed to the node, renewed as the editor's public client | Renewed tokens, the member's Passport ([identity.md](identity.md#visas)) |
+| 15 | Agent → REMS | HTTPS | The node's REMS API key, limited to applying and reading, acting as the member | Applications in the member's name, entitlements |
 
 Never routed: the databases, Keycloak `/admin`, the Docker socket, monitoring, and the agent API and agent page in any TRE.
 

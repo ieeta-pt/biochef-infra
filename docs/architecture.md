@@ -44,7 +44,7 @@ flowchart LR
     REG[("Global registry + catalogue<br/>tools, site list, descriptors,<br/>dataset metadata")]
   end
   ED["Editor or CLI"] -->|"login"| KC
-  ED -->|"ID token for the member's keys; visas, option A"| LS
+  ED -->|"ID token for the member's keys; a token per node"| LS
   KC -->|"broker"| LS
   ED -->|"catalogue, tools"| REG
   ED -->|"keys, studies, jobs, results"| COORD
@@ -57,7 +57,7 @@ flowchart LR
     end
   end
   LS -->|"collects visas"| ACC
-  AG -.->|"visas, option B (open)"| LS
+  AG -->|"visas, with the member's sealed token"| LS
   AG -->|"mTLS polling, results"| COORD
   AG -->|"OCI pull by digest, avenue A"| REG
   AG -.->|"htsget, remote mode only"| EGA
@@ -74,10 +74,12 @@ sequenceDiagram
   participant K as Keycloak
   participant L as LS Login
   participant G as Registry
+  participant T as TRE site
   participant C as Coordinator
   participant A as Agent in TRE
   participant M as Data manager
   E->>G: 1. site list, descriptors, catalogue (no login)
+  E->>T: each node's public keys, where the site list says
   R->>E: 2. log in (human step)
   E->>K: OIDC + PKCE, brokered to LS Login
   E->>L: ID token that binds the member's keys
@@ -123,6 +125,6 @@ sequenceDiagram
 | Result recipients | `result_recipients`: the submitter only, or all members |
 | Job / task / run | A job is a member's signed, encrypted submission; a task is the part of a job for one node; a run is a task's execution in an agent |
 | Partial | One node's result, signed by the node and encrypted for the study's result recipients |
-| Node keys | An approval key, which signs the node's decisions and partials, and an encryption key, which jobs are encrypted for. Neither leaves the node |
-| Site list | The signed list of nodes: each node's encryption key, approval key and certificate fingerprint, a version and an expiry, plus the history of LS Login's keys |
+| Node keys | An approval key, which signs the node's decisions and partials, and an encryption key, which jobs are encrypted for. Neither leaves the node; their public halves are on the TRE's own site, at `/.well-known/biochef-node.json` |
+| Site list | The signed list of nodes: for each node, where to fetch its public keys on the TRE's own site and its certificate fingerprint; a version and an expiry; plus the history of LS Login's keys |
 | Node descriptor | A node's description, read from the registry |
