@@ -27,8 +27,9 @@ A task runs only if all of these hold, checked in this order:
 6. It is not a replay. The same task delivered again joins the first run, or gets the same refusal.
 7. It decrypts with the node's encryption key.
 8. The workflow rebuilt from the decrypted tools and values has the digest the member signed.
-9. For every dataset it names, the member has a visa whose value is exactly the dataset's visa value, and that visa belongs to the member. The agent fetches the visas from LS Login with the member's access token from the request, sealed to this node, or with its own token in `own` mode; in `none` mode it reads no visas. In every mode it asks REMS that the member is still entitled ([identity.md](identity.md#visas)).
+9. For every dataset it names, the member has a visa whose value is exactly the dataset's visa value, and that visa belongs to the member. The agent fetches the visas from LS Login with the member's access token from the request, sealed to this node, or with its own token in `own` mode. In every mode it asks REMS that the member is still entitled ([identity.md](identity.md#visas)). In `none` mode REMS is the only check, and a node in `none` refuses an archive binding at start, since it has no token to read the archive with.
 10. Every dataset it names is bound to data on this node.
+11. The bound files give the workflow every input it expects. One that cannot be matched is refused, never guessed.
 
 ## The agent page
 
@@ -51,7 +52,7 @@ Every decision is signed with the node's approval key and written to an audit lo
 | Approval key | Signs the node's decisions and its partials |
 | Encryption key | Jobs are encrypted for it |
 
-Both are made inside the node and never leave it. Their public halves stay on the TRE's own site: the agent exports the node's public document (`biochef.node.v1`), which the TRE serves at `/.well-known/biochef-node.json`. The site list holds only where to fetch it, so editors and other nodes read a node's keys from the node's own site.
+Both are made inside the node and never leave it. Their public halves go in the signed site list: the agent exports the node's document (`biochef.node.v1`), which the TRE sends to enter the list. The TRE serves nothing, and editors and other nodes read a node's keys from the list. A key changes only with a new signed list.
 
 ## Datasets
 

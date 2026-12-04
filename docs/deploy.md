@@ -52,13 +52,13 @@ Who opens each connection, and how it is authenticated ([draw.io](diagrams/05-se
 | 6 | Editor → registry | OCI over HTTPS | Anonymous | Catalogue, site list, descriptors, tools |
 | 7 | Agent → `sites.coordinator.` | HTTPS + mTLS | Client certificate from the federation PKI; the agent checks the server certificate against the federation CA, not a pinned certificate | Polls, agent states, tasks, encrypted partials |
 | 8 | Agent → registry (avenue A) | OCI over HTTPS | Anonymous; signatures checked offline | Tools by digest |
-| 9 | Agent → CEGA/FEGA (remote mode) | htsget | The member's LS Login access token from the request, sealed to the node, or the node's own token in `own` mode ([identity.md](identity.md#visas)); whether Central EGA takes it is open | Data slices |
+| 9 | Agent → an archive's download service (the GDI starter kit's, which may itself be inside a TRE; CEGA/FEGA in remote mode) | HTTPS, htsget | The member's LS Login access token from the request, sealed to the node, or the node's own token in `own` mode ([identity.md](identity.md#visas)); whether Central EGA takes it is open | Data files and slices |
 | 10 | CI → registry | OCI push | Robot account (CI secret) | Signed tools, catalogue |
 | 11 | CI → Sigstore | HTTPS | GitHub OIDC (keyless) | Signatures, transparency log |
 | 12 | Operator → server | SSH | Key, from IEETA or the VPN only | Admin, tunnels to the databases |
-| 13 | Editor → LS Login | OIDC | Public client, `openid profile` scopes; for each node not in `none` mode, the scope that node publishes | The ID token that ties the member's keys to them ([identity.md](identity.md#tying-a-members-keys-to-them)), and an access token per node and per request, sealed to that node ([identity.md](identity.md#the-editor)) |
+| 13 | Editor → LS Login | OIDC | Public client, `openid profile` scopes, and no `offline_access` for itself; for each node not in `none` mode, the scope that node publishes, which for a node in `own` includes `offline_access` | The ID token that ties the member's keys to them ([identity.md](identity.md#tying-a-members-keys-to-them)), and an access token per node and per request, sealed to that node ([identity.md](identity.md#the-editor)) |
 | 14 | Agent → LS Login | OIDC token and userinfo | The member's access token from the request; in `own` mode, the node's own refresh token, exchanged and renewed as the node's own confidential client | The member's Passport, and in `own` mode the node's renewed tokens ([identity.md](identity.md#visas)) |
-| 15 | Agent → REMS | HTTPS | The node's REMS API key, limited to applying and reading, acting as the member | Applications in the member's name, entitlements |
+| 15 | Agent → REMS | HTTPS | The node's REMS API key, limited to applying and reading, acting as the member. A node in `none` mode needs REMS today: there it is the only check on a member's access | Applications in the member's name, entitlements |
 
 Never routed: the databases, Keycloak `/admin`, the Docker socket, monitoring, and the agent API and agent page in any TRE.
 
