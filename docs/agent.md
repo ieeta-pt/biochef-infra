@@ -27,7 +27,7 @@ A task runs only if all of these hold, checked in this order:
 6. It is not a replay. The same task delivered again joins the first run, or gets the same refusal.
 7. It decrypts with the node's encryption key.
 8. The workflow rebuilt from the decrypted tools and values has the digest the member signed.
-9. For every dataset it names, the member has a visa whose value is exactly the dataset's visa value, and that visa belongs to the member. The agent fetches the visas from LS Login with the member's token sealed to this node, and asks REMS that the member is still entitled ([identity.md](identity.md#visas)).
+9. For every dataset it names, the member has a visa whose value is exactly the dataset's visa value, and that visa belongs to the member. The agent fetches the visas from LS Login with the member's access token from the request, sealed to this node, or with its own token in `own` mode; in `none` mode it reads no visas. In every mode it asks REMS that the member is still entitled ([identity.md](identity.md#visas)).
 10. Every dataset it names is bound to data on this node.
 
 ## The agent page
