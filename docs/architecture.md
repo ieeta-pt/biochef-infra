@@ -124,5 +124,5 @@ sequenceDiagram
 | Job / task / run | A job is a member's signed, encrypted submission; a task is the part of a job for one node; a run is a task's execution in an agent |
 | Partial | One node's result, signed by the node and encrypted for the study's result recipients |
 | Node keys | An approval key, which signs the node's decisions and partials, and an encryption key, which jobs are encrypted for. Neither leaves the node; their public halves are in the signed site list |
-| Site list | The signed list of nodes: for each node, its public keys, its certificate fingerprint, and its member token mode with the scope a member's token needs; a version and an expiry; plus the history of LS Login's keys |
+| Site list | The signed list of nodes: for each node, its public keys, its certificate fingerprint, and its member token mode with the scope a member's token needs; a version and an expiry. No history of LS Login's keys: nodes take those from LS Login |
 | Node descriptor | A node's description, read from the registry |

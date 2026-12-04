@@ -47,8 +47,9 @@ A node trusts a job because it is signed with a member's key, so each node has t
 
    It serializes the object with RFC 8785 (JSON Canonicalization Scheme) to UTF-8 bytes, takes their SHA-256, and encodes the 32 bytes as base64url without padding, 43 characters. That string is the nonce. Keys in any other form are refused, not normalised, by `PUT /me/keys` and by each node: a normalised key would hash to something the member never signed in for. The [test vector](#nonce-test-vector) is below.
 3. The keys and the token travel with the member in every study version.
-4. Before the data manager approves a study version, the agent page checks each member's token: its signature against LS Login's keys, its audience (the editor), its `sub` against the member's LS AAI identifier, its nonce against the hash of the keys listed for that member, and its expiry. Once the site list carries LS Login's key history, an expired token is accepted if it is signed with one of the keys in it. Until then, the agent accepts only unexpired tokens. Every member who runs jobs is verified before the data manager can approve the version, and the page then shows each token's `name`, so the data manager sees who they approve. The token lasts about an hour. How to verify a member whose token expired is [open](#open), in [#6](https://github.com/ieeta-pt/biochef-infra/issues/6). Until then they wait.
-5. The signed site list keeps the history of LS Login's keys, so a node can still check a token after LS Login rotates its keys.
+4. Before the data manager approves a study version, the agent page checks each member's token: its signature against LS Login's keys, its audience (the editor), its `sub` against the member's LS AAI identifier, its nonce against the hash of the keys listed for that member, and its expiry. The token lasts about an hour. An expired token is accepted if its signature checks against a key LS Login publishes at that moment. Every member who runs jobs is verified before the data manager can approve the version, and the page then shows each token's `name`, so the data manager, and the data access committee in REMS, see who they approve.
+5. The node takes LS Login's keys from LS Login itself, as it does for any token. Nobody records them, and the site list holds no history of them.
+6. Two cases need a new ID token from LS Login, asked for with `openid` only and with the same nonce: a node in `none`, which hears nothing from LS Login after it approves the version, and a member whose binding token was signed by a key LS Login no longer publishes. The name is needed once, in the binding token, so the new ID tokens do not carry it. A member verified only by a new ID token is shown by their `sub`, on the agent page and in REMS. Until a usable token arrives, the member waits ([#6](https://github.com/ieeta-pt/biochef-infra/issues/6)).
 
 ```mermaid
 sequenceDiagram
@@ -130,14 +131,16 @@ Nodes never use the Keycloak token as authorization; they rely on the members' I
 
 ### The editor
 
-For each node a study names, the editor reads `member_token` and `member_token_scope` from the node's entry in the signed site list. For a node in `none` it does nothing. For the others, with each job request, it asks LS Login for an access token with that scope by silent re-authentication, with the session the member already has at LS Login. It keeps no refresh token; when the session has ended, the member logs in again. It seals the token with age to that node's key, puts its SHA-256 in the request the member signs for that node, and sends the sealed token next to it. The contract change is [ieeta-pt/biochef-coordinator#11](https://github.com/ieeta-pt/biochef-coordinator/issues/11).
+For each node a study names, the editor reads `member_token` and `member_token_scope` from the node's entry in the signed site list. For a node in `none` it does nothing. For the others, with each job request, it asks LS Login for an access token with that scope by silent re-authentication, with the session the member already has at LS Login. It keeps no refresh token of its own; when the session has ended, the member logs in again. The first login never forces the consent screen, so the member can save their consent; without it, the next token cannot be asked for silently, and the member logs in normally. It seals the token with age to that node's key, puts its SHA-256 in the request the member signs for that node, and sends the sealed token next to it. The contract change is [ieeta-pt/biochef-coordinator#11](https://github.com/ieeta-pt/biochef-coordinator/issues/11).
+
+For a node in `own` the member's token carries `offline_access`, so that login also returns a refresh token the editor has no use for. The editor keeps it in memory only, never on disk, and revokes it once the access token of that login has run out. Not before, because revoking it also ends the access token the nodes may still be using. If the page closes before then, the refresh token is lost without being revoked.
 
 ### Open
 
 To test against the real LS Login before relying on it:
 
-- **Identity once the binding token has expired.** Open, with both options side by side in [#6](https://github.com/ieeta-pt/biochef-infra/issues/6).
-- **Nodes in `own`.** The member's token must carry `offline_access`. Two things to test: whether silent re-authentication works when that scope is asked for, and what happens to the tokens already issued when the editor revokes the refresh token it gets with it.
+- **Silent re-authentication with `offline_access`.** For nodes in `own`, to confirm in production when that scope is asked for.
+- **The new ID token.** What the field is called, whether it goes with each request or only with the acceptance, and the refusal code when it fails, in the contract ([ieeta-pt/biochef-coordinator#11](https://github.com/ieeta-pt/biochef-coordinator/issues/11)).
 - **The node in the token's audience.** Whether the token exchange can be used with the node named in the token's audience. Until then, a node in `own` may get its own token from an authorization code the editor requests with the node's client ID, sealed in the acceptance with the PKCE verifier. It is not built before it is tested: how long the code stays valid, and which redirect LS Login accepts.
 - **Lifetime.** Whether the 31 days restart on each renewal.
 
