@@ -140,12 +140,12 @@ For a node in `own` the member's token carries `offline_access`, so that login a
 To test against the real LS Login before relying on it:
 
 - **Silent re-authentication with `offline_access`.** For nodes in `own`, to confirm in production when that scope is asked for.
-- **The new ID token.** What the field is called, whether it goes with each request or only with the acceptance, and the refusal code when it fails, in the contract ([ieeta-pt/biochef-coordinator#11](https://github.com/ieeta-pt/biochef-coordinator/issues/11)).
 - **The node in the token's audience.** Whether the token exchange can be used with the node named in the token's audience. Until then, a node in `own` may get its own token from an authorization code the editor requests with the node's client ID, sealed in the acceptance with the PKCE verifier. It is not built before it is tested: how long the code stays valid, and which redirect LS Login accepts.
 - **Lifetime.** Whether the 31 days restart on each renewal.
 
 Still to decide:
 
+- **The new ID token.** What the field is called, whether it goes with each request or only with the acceptance, and the refusal code when it fails, in the contract ([ieeta-pt/biochef-coordinator#11](https://github.com/ieeta-pt/biochef-coordinator/issues/11)).
 - **Licenses.** Where the editor reads each node's REMS licenses from, to show them before the member accepts.
 - **`none` and REMS.** Today `none` requires REMS. The question the node asks is "is this member approved for this study version, and still entitled to each dataset?", so another approval system could answer it later.
 - **A new study version.** Which changes need the DACs again. Starting point: a change that only narrows a study (an earlier `ends_at`, a member or a dataset removed, tighter output rules) needs nobody, and the node approves and signs it by itself, as [architecture.md](architecture.md) describes for parameter values within a recipe's limits. A change to the goal is for the people who run each DAC. If a version that only narrows passes without a new approval, the node keeps the old one.
