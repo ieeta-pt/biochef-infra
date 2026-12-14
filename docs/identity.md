@@ -6,7 +6,7 @@ This doc covers how members log in, how their keys are tied to them, how nodes a
 
 | Party | Role | Authenticated by |
 |---|---|---|
-| LS Login | The identity provider. It logs members in, signs the ID tokens that name them and tie their keys to them, and gives a node the member's Passport. `make up` runs a mock of it ([Locally](#locally)) | Its published keys |
+| LS Login | The identity provider. It logs members in, signs the ID tokens that name them and tie their keys to them, and gives a node the member's Passport | Its published keys |
 | Editor | Makes and holds the member's keys, gets their tokens, signs and encrypts requests. A public client at LS Login, with PKCE | The member's login |
 | Studies registry, coordinator | Check the member's ID token on every call from the editor, and the agent's certificate on every call from a node | Their HTTPS keys, pinned in the site list |
 | Agent | Checks every study, member and request before it reads any data | Its TLS certificate, pinned in the site list |
@@ -135,12 +135,11 @@ Every node takes its approvals from REMS, where a DAC approves an application pe
 
 ## Locally
 
-`make up` logs in at a mock of LS Login, with scripted test members and visas, so the stack runs offline ([ieeta-pt/biochef-app#171](https://github.com/ieeta-pt/biochef-app/issues/171)). Only the URLs change between environments; the editor's code stays the same.
+`make up` logs in at LS Login, as in production ([ieeta-pt/biochef-app#171](https://github.com/ieeta-pt/biochef-app/issues/171)). Only the URLs change between environments; the editor's code stays the same.
 
 | Item | Detail |
 |---|---|
-| LS Login | The mock, behind Caddy |
-| Clients | The editor: public, PKCE, redirect `https://biochef.localhost/*`. A node in `own`: a confidential client of its own, for the token exchange |
+| Clients at LS Login | The editor: public, PKCE, redirect `https://biochef.localhost/*`. A node in `own`: a confidential client of its own, for the token exchange |
 | Issuer | The browser, the studies registry, the coordinator and the agents see the same issuer URL |
 
 ## Rules
