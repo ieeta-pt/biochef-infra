@@ -6,7 +6,7 @@ The BioChef repositories as Git submodules, each pinned to a commit on its defau
 |---|---|---|
 | `biochef-app` | [ieeta-pt/biochef-app](https://github.com/ieeta-pt/biochef-app) | The browser workflow editor ([biochef.app](https://biochef.app)), which runs tools as WebAssembly. |
 | `biochef-agent` | [ieeta-pt/biochef-agent](https://github.com/ieeta-pt/biochef-agent) | An execution endpoint that runs workflows as Snakemake next to the data (TRE, HPC, institutional server). |
-| `biochef-coordinator` | [ieeta-pt/biochef-coordinator](https://github.com/ieeta-pt/biochef-coordinator) | The central coordination hub. Studies, per-node workflow approvals and jobs, which agents fetch by polling. |
+| `biochef-coordinator` | [ieeta-pt/biochef-coordinator](https://github.com/ieeta-pt/biochef-coordinator) | The coordinator: it carries jobs, refusals and results, which agents fetch by polling. |
 | `biochef-hub` | [ieeta-pt/biochef-hub](https://github.com/ieeta-pt/biochef-hub) | The CI that validates, builds, tests, signs and publishes recipes to the BioChef Registry. |
 | `biochef-recipes` | [ieeta-pt/biochef-recipes](https://github.com/ieeta-pt/biochef-recipes) | The tool recipes (`biochef.yaml` plus tiny tests) that the hub builds into signed bundles. |
 
@@ -36,10 +36,11 @@ git submodule update --remote
 | Doc | Covers |
 |---|---|
 | [architecture.md](docs/architecture.md) | The pieces, the principles, and how a federated run goes |
+| [studies.md](docs/studies.md) | A study's life: proposing, joining, versions and approvals, workflows, changes, and its end |
 | [agent.md](docs/agent.md) | How the agent runs tasks inside a node: checks, runners, outputs |
-| [deploy.md](docs/deploy.md) | `make up`, `make deploy`, `make agent-deploy`; what is public; every connection |
-| [local-build.md](docs/local-build.md) | The local TRE: simulated silos on a laptop |
-| [identity.md](docs/identity.md) | Logging in through Keycloak and LS Login; how members' keys are tied to them; mTLS for nodes |
+| [deploy.md](docs/deploy.md) | `make up`, `make deploy`, `make agent-deploy`; what is public; how a node joins the site list; every connection |
+| [local-build.md](docs/local-build.md) | `make up`: the platform and simulated silos on a laptop |
+| [identity.md](docs/identity.md) | Logging in at LS Login; keys and tokens; how members' keys are tied to them; how a node gets a member's token; visas and REMS |
 
 The editable draw.io sources are in [docs/diagrams/](docs/diagrams/).
 
