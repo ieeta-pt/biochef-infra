@@ -1,6 +1,10 @@
 # Identity
 
-This doc covers how members log in, how their keys are tied to them, how nodes are identified, and how a node gets a member's token ([draw.io](diagrams/06-identity-keycloak.drawio)). A study's life is in [studies.md](studies.md).
+This doc covers how members log in, how their keys are tied to them, how nodes are identified, and how a node gets a member's token. A study's life is in [studies.md](studies.md).
+
+![Keys and tokens](diagrams/png/06-identity.png)
+
+Where each key and token goes ([draw.io](diagrams/06-identity.drawio)).
 
 ## Who does what
 

@@ -42,7 +42,7 @@ git submodule update --remote
 | [local-build.md](docs/local-build.md) | `make up`: the platform and simulated silos on a laptop |
 | [identity.md](docs/identity.md) | Logging in at LS Login; keys and tokens; how members' keys are tied to them; how a node gets a member's token; visas and REMS |
 
-The editable draw.io sources are in [docs/diagrams/](docs/diagrams/).
+The editable draw.io sources are in [docs/diagrams/](docs/diagrams/), and their PNG exports in [docs/diagrams/png/](docs/diagrams/png/).
 
 ## Contributing
 

@@ -1,6 +1,6 @@
 # Local Build
 
-`make up` (= `make local`) runs the whole platform on a laptop, with simulated silos. It is where we test before any real node ([draw.io](diagrams/02-local-stack.drawio)). The servers it mirrors are in [deploy.md](deploy.md), and the pieces it is built from are tracked in [#8](https://github.com/ieeta-pt/biochef-infra/issues/8).
+`make up` (= `make local`) runs the whole platform on a laptop, with simulated silos. It is where we test before any real node. The servers it mirrors are in [deploy.md](deploy.md), and the pieces it is built from are tracked in [#8](https://github.com/ieeta-pt/biochef-infra/issues/8).
 
 ## What runs
 
