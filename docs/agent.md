@@ -3,12 +3,12 @@
 The agent (`biochef-agent`) runs workflows next to the data, inside each node ([draw.io](diagrams/04-agent-deploy.drawio)). How it is installed is in [deploy.md](deploy.md#nodes).
 
 - It runs on the machine where its steps run, never as root, and never submits steps to a scheduler such as SLURM.
-- It opens every connection, and nothing connects into the node. It reaches the studies registry and the coordinator over mTLS, at their `sites.` addresses.
+- It opens every connection, and nothing connects into the node. It reaches the coordinator over mTLS, at `sites.coordinator.biochef.app`.
 - Only agent states (alive, running, waiting, error), signed decisions and encrypted partials leave the node. Data, logs and step output never do.
 
 ## Studies
 
-The agent fetches each study's versions, draft, join requests, acceptances and workflows from the studies registry. It checks every member before the data manager can approve a version, and posts the node's signed decisions back ([studies.md](studies.md#versions-and-approval)).
+The agent gets each study's versions, draft, join requests, acceptances and workflows from the coordinator, which reads them from the studies registry. It checks every signature, and every member, before the data manager can approve a version. The node's signed decisions go back the same way ([studies.md](studies.md#versions-and-approval)).
 
 ## How a task goes
 
@@ -55,7 +55,7 @@ Every decision is signed with the node's approval key and written to an audit lo
 |---|---|
 | Approval key | Signs the node's decisions and its partials |
 | Encryption key | Jobs and the members' tokens are encrypted for it |
-| TLS certificate | Identifies the node to the studies registry and the coordinator over mTLS |
+| TLS certificate | Identifies the node to the coordinator over mTLS |
 
 All three are made inside the node and never leave it. The agent exports the file the node sends to join the site list ([ieeta-pt/biochef-agent#156](https://github.com/ieeta-pt/biochef-agent/issues/156)): the node's document (`biochef.node.v1`) with its public keys and member token mode, and the SHA-256 of its certificate. Editors and other nodes read a node's keys from the signed list, so a key changes only with a new list ([deploy.md](deploy.md#site-list)).
 

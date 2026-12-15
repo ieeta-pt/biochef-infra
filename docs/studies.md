@@ -2,7 +2,7 @@
 
 This doc covers a study's life: proposing it, joining it, its versions and approvals, its workflows, what happens while it runs, and its end. How members and their keys are verified is in [identity.md](identity.md), and how a node runs a job is in [agent.md](agent.md).
 
-A study is a group of members who want to run workflows on data that several nodes hold. It has a goal, members (each one runs jobs or only receives results), nodes and their datasets, output rules, result recipients and an end date (`ends_at`). The studies registry keeps it, signed and unencrypted. It serves a study only to its members, named by the `issuer#sub` of their login, and to its nodes, named by their pinned certificate.
+A study is a group of members who want to run workflows on data that several nodes hold. It has a goal, members (each one runs jobs or only receives results), nodes and their datasets, output rules, result recipients and an end date (`ends_at`). The studies registry keeps it, signed and unencrypted. It serves a study only to its members, named by the `issuer#sub` of their login, and to the coordinator, which passes it only to the study's nodes, named by their pinned certificate.
 
 The steps of a study, in order ([draw.io](diagrams/08-study-and-run.drawio), page A study):
 
@@ -22,11 +22,11 @@ The join request is signed because keys and binding tokens appear in every versi
 
 1. The proposer signs a version once every member's join request checks out, and stores it in the studies registry. Version 1 is the first one the nodes see.
 2. Each member who runs jobs signs an acceptance of that version. When one of the study's nodes is in `none`, or LS Login has stopped publishing the key that signed their binding token, the editor also sends a new ID token with the acceptance ([identity.md](identity.md#tying-a-members-keys-to-them)). Members who only receive results sign no acceptance: their join request binds them to the study.
-3. Each node fetches the version, the draft, the join requests and the acceptances, and checks:
+3. Each node gets the version, the draft, the join requests and the acceptances through the coordinator, and checks:
    - the version's study ID is the hash of the draft;
    - each member other than the proposer signed a join request for this study, with the keys the version lists;
    - each member's binding token, or their new ID token.
-4. The node files each member's REMS application ([identity.md](identity.md#rems)). The data manager approves the version on the agent page once every member, those who only receive results included, checks out and the DAC has decided. The node signs the decision and posts it to the studies registry.
+4. The node files each member's REMS application ([identity.md](identity.md#rems)). The data manager approves the version on the agent page once every member, those who only receive results included, checks out and the DAC has decided. The node signs the decision, and the coordinator passes it to the studies registry.
 5. A member the node can't verify holds back the approval. The agent page shows them as not verified, and requests under that version are refused as `study_not_approved`.
 
 Only one version of a study is approved on a node at a time: approving v3 withdraws v2, which is then shown as superseded. The editor shows each node's signed decision on each version, so a version that never reached a node shows as not approved there.
