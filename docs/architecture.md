@@ -11,19 +11,19 @@ This doc covers the pieces of BioChef, who talks to whom, and how a federated ru
 | Tools hub | `biochef-hub`: validates, builds, signs and publishes the recipes; also owns data types | GitHub Actions |
 | Site list repository | One file per admitted node. Its CI signs the site list after each merge ([deploy.md](deploy.md#site-list)) | GitHub Actions |
 | Registry | One global OCI registry: tools, the signed catalogue, the signed site list, synthetic datasets. Anyone can read it | The central server |
-| Studies registry | Keeps each study for its whole life: the draft, join requests, versions, acceptances, workflows and the nodes' signed decisions. Only the study's members and nodes read it ([studies.md](studies.md)) | The central server |
-| Coordinator | `biochef-coordinator`: carries jobs, refusals and results, and keeps their state. It never reads a job or a result. Its state is in Postgres, so it can run as several instances | The central server |
+| Studies registry | Keeps each study for its whole life: the draft, join requests, versions, acceptances, workflows and the nodes' signed decisions. Members use it from the editor, and the coordinator reads it for the nodes ([studies.md](studies.md)) | The central server |
+| Coordinator | `biochef-coordinator`: carries jobs, refusals and results, and keeps their state. It passes each node its study documents and the site list, and the node's signed decisions to the studies registry. It never reads a job or a result. Its state is in Postgres, so it can run as several instances | The central server |
 | Agent | `biochef-agent`: checks every study, member and request, reads the data, runs workflows next to it and releases results. Its page is where the data manager approves ([agent.md](agent.md)) | Inside each node |
 
 ## Principles
 
 - The agent runs inside the node and opens every connection. Nothing connects into a node.
 - Data never leaves a node, and only the agent reads it. Only agent states (alive, running, waiting, error) and encrypted results leave.
-- Agents fetch study documents from the studies registry and tasks from the coordinator.
+- Agents get study documents and tasks from the coordinator, and tools from the global registry or from one inside the node ([deploy.md](deploy.md#registry)).
 - Each workflow step runs in a container of its own, with no network, only its own workspace and a clean environment. The agent refuses a runner that can't enforce this, unless the node turns that rule off on purpose ([agent.md](agent.md#runners)).
 - Servers and nodes resolve every tool through the hub's signed catalogue and verify its signatures strictly and offline.
 - Members log in with LS Login. A member's keys are tied to their LS Login identity by a binding token, which every node checks ([identity.md](identity.md#tying-a-members-keys-to-them)). The private keys stay in the member's browser and can't be exported.
-- Nodes trust neither central service. Everything a node acts on is signed by a member, a node or LS Login. Studies are signed; jobs and results are also encrypted, so the coordinator can't read them.
+- Nodes trust neither central service. Everything a node acts on is signed by a member, a node or LS Login. Studies are signed; jobs and results are also encrypted, so the coordinator can't read them. It can hold something back, but can't change it.
 - Admission to the site list is the only central decision. After it, each study is between its members and its nodes.
 - The studies registry, the coordinator and the global registry form one installable unit.
 
@@ -41,6 +41,7 @@ flowchart LR
     SR[("Studies registry<br/>studies, decisions, workflows")]
     COORD["Coordinator<br/>jobs, tasks, results"]
     REG[("Global registry<br/>tools, catalogue, site list")]
+    COORD -->|"study documents,<br/>decisions"| SR
   end
   GH["Site list repository<br/>a pull request per node"] -->|"signed list, after a merge"| REG
   ED["Editor"] -->|"login, binding token,<br/>an access token per node and request"| LS
@@ -55,8 +56,7 @@ flowchart LR
       AG -.-> SREG[("Silo registry<br/>avenue B")]
     end
   end
-  AG -->|"mTLS: study documents, decisions"| SR
-  AG -->|"mTLS: polls, tasks, results"| COORD
+  AG -->|"mTLS: study documents, decisions,<br/>polls, tasks, results"| COORD
   AG -->|"tools by digest, avenue A"| REG
   AG -->|"Passport, with the member's token"| LS
   AG -->|"applications, entitlements"| REMS
@@ -81,13 +81,17 @@ sequenceDiagram
   R->>E: 2. log in (human step)
   E->>L: login token, and the binding token for the member's keys
   E->>S: 3. draft, join requests, version 1, acceptances (human steps)
-  A->>S: 4. version, draft, join requests, acceptances (mTLS)
+  A->>C: 4. poll (mTLS)
+  C->>S: the node's study documents
+  C-->>A: version, draft, join requests, acceptances
   A->>A: check the draft's hash, each join request, each binding token
   M->>A: approve the version, once every member checks out and REMS has decided (human step)
-  A->>S: signed decision
+  A->>C: signed decision
+  C->>S: signed decision
   E->>S: 5. workflow by digest (human step)
   M->>A: approve the workflow (human step)
-  A->>S: signed decision
+  A->>C: signed decision
+  C->>S: signed decision
   E->>L: 6. an access token for each node that needs one (silent)
   E->>C: per node, a signed request, the encrypted workflow and the sealed token (human step)
   A->>C: 7. poll (mTLS)
@@ -121,4 +125,4 @@ sequenceDiagram
 | Job / task / run | A job is a member's signed, encrypted submission; a task is the part of a job for one node; a run is a task's execution in an agent |
 | Partial | One node's result, signed by the node and encrypted for the study's result recipients |
 | Node keys | An approval key, which signs the node's decisions and partials, an encryption key, which jobs and tokens are encrypted for, and a TLS certificate. None of them leaves the node; their public halves are in the signed site list |
-| Site list | The signed list of admitted nodes: for each node, its public keys, the SHA-256 of its certificate, its member token mode and the scope a member's token needs; the addresses of the studies registry and the coordinator, with the SHA-256 of their public keys; a version and an expiry |
+| Site list | The signed list of admitted nodes: for each node, its public keys, the SHA-256 of its certificate, its member token mode and the scope a member's token needs; the addresses of the studies registry and the coordinator, with the SHA-256 of the coordinator's public key; a version and an expiry |

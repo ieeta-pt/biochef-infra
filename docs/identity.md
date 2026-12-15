@@ -8,7 +8,7 @@ This doc covers how members log in, how their keys are tied to them, how nodes a
 |---|---|---|
 | LS Login | The identity provider. It logs members in, signs the ID tokens that name them and tie their keys to them, and gives a node the member's Passport | Its published keys |
 | Editor | Makes and holds the member's keys, gets their tokens, signs and encrypts requests. A public client at LS Login, with PKCE | The member's login |
-| Studies registry, coordinator | Check the member's ID token on every call from the editor, and the agent's certificate on every call from a node | Their HTTPS keys, pinned in the site list |
+| Studies registry, coordinator | Check the member's ID token on every call from the editor. The coordinator also checks the agent's certificate on every call from a node | Their HTTPS certificates; agents also check the coordinator's key against the site list |
 | Agent | Checks every study, member and request before it reads any data | Its TLS certificate, pinned in the site list |
 | Data manager | Approves on the agent page, inside the node | The node's own login; the node's approval key signs |
 | CI | Builds, signs and publishes tools, the catalogue and the site list | GitHub OIDC and registry credentials |
@@ -33,8 +33,8 @@ This doc covers how members log in, how their keys are tied to them, how nodes a
 | Node's refresh token | LS Login, by token exchange | A node's own token for a member, in `own` mode. Stored encrypted to the node's key | LS Login |
 | Node's approval key | The agent | An Ed25519 key pair. It signs every decision and partial the node makes | The editor, and anyone reading the decisions |
 | Node's encryption key | The agent | An age X25519 key pair. Payloads and sealed tokens are encrypted to it | Nobody: only the node decrypts |
-| Node's TLS certificate | The agent | Its client certificate for mTLS. The site list pins its SHA-256 | The studies registry and the coordinator |
-| Services' HTTPS keys | BioChef | Certificates from public certificate authorities. The site list also pins the SHA-256 of each service's public key, the current one and the next, so a key can change without an outage | Every agent, which refuses a service whose key is not pinned |
+| Node's TLS certificate | The agent | Its client certificate for mTLS. The site list pins its SHA-256 | The coordinator |
+| Services' HTTPS keys | BioChef | Certificates from public certificate authorities. The site list also pins the SHA-256 of the coordinator's public key, the current one and the next, so the key can change without an outage | The browser; every agent, which refuses a coordinator whose key is not pinned |
 | Site list key | The site list repository's CI | An Ed25519 key pair. Only the job that runs after a merge uses the private key. The editor has the public key built in, and every agent has it in its settings | The editor and every node |
 
 ## Tying a member's keys to them
