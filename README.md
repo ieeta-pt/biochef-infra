@@ -31,6 +31,50 @@ git submodule update --init --recursive
 git submodule update --remote
 ```
 
+## Run it locally
+
+`make up` starts BioChef on this machine: the central services, a mock LS Login, and two silos that stand for two nodes.
+
+**It needs** Docker 27 or later with Compose 2.30 or later, `make`, [mkcert](https://github.com/FiloSottile/mkcert#installation), `openssl`, `jq` and `curl`. The first run takes several minutes and about 8 GB of disk.
+
+```sh
+git submodule update --init
+make up
+make smoke
+```
+
+| Address | What it is | Log in as |
+|---|---|---|
+| <https://biochef.localhost> | The editor, with the tools of `registry.biochef.app` | |
+| <https://silo-a.localhost:8443> | Silo A's page, where its data manager approves studies and workflows | Manager A |
+| <https://silo-b.localhost:8444> | Silo B's | Manager B |
+
+The mock LS Login shows a list of people and asks for no password. Ana has access to the datasets of both silos, and Bruno to neither. They, their visas and the clients are files in [infra/docker/config/login](infra/docker/config/login).
+
+| Target | Does |
+|---|---|
+| `make up` | Builds and starts everything. Run it again after a `git pull` or a change: only what changed restarts |
+| `make smoke` | Checks that it works and that the silos are closed |
+| `make down` | Stops it. Keys, databases and registries stay |
+| `make reset` | Stops it and deletes them, after asking |
+| `make shell SILO=silo-b` | A shell in a silo's agent |
+| `make logs S=silo-a`, `make ps` | Logs and states |
+| `make tools` | Downloads the signed tools again for silo B |
+
+The settings are in `env/`, one file for each part, made from the `.env.example` files next to them with random secrets. If something else uses port 443, set `HTTPS_PORT` in `env/local.env`.
+
+### How a silo is closed
+
+| | Detail |
+|---|---|
+| In | Nothing. Its network has no route in, and the agent's API listens only inside the agent's container |
+| Out | Only through the silo's egress proxy, which opens tunnels to the names in its allowlist: LS Login, and for silo A `registry.biochef.app` |
+| Tools | Silo A pulls from `registry.biochef.app`. Silo B has a registry of its own, filled from a tar, and cannot reach the public one. `TOOLS_FROM` in `env/silo-*.env` picks. Either way the agent runs only what the signed catalogue lists |
+| Its page | On no network. The silo's own login is in front, and lets in only its data manager |
+| Data | Synthetic, read-only, in [infra/docker/silos](infra/docker/silos) |
+
+**Not for real data.** Steps run with the `subprocess` runner, in the agent's own container. A step can read the node's keys and database, and reach what the egress proxy allows. A node with real data runs its steps in Podman or Apptainer ([agent.md](docs/agent.md#runners)).
+
 ## Docs
 
 | Doc | Covers |

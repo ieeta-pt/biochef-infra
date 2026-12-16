@@ -1,0 +1,13 @@
+web-display-name: "Ana, researcher with access to both silos' datasets"
+sub: "ana@example.org"
+name: "Ana Demo"
+preferred-username: "ana"
+given-name: "Ana"
+family-name: "Demo"
+email: "ana@example.org"
+email-verified: True
+country: "pt"
+eduperson-entitlement: []
+schac-home-organization: ["example.org"]
+acr: "https://refeds.org/assurance/IAP/low"
+authn-instant: "2026-11-01T10:00:00Z"

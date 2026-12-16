@@ -1,0 +1,125 @@
+# What `make up` adds to node.yaml: the silo's walls and its data manager's login.
+#
+#   silo     internal: no way out and no way in
+#   egress   the only container on both the silo and `public`. It lets through the
+#            names in its allowlist, over TLS it does not open
+#   door     the silo's own login for its page, published on this machine
+
+# Often while a container starts, then twice a minute.
+x-health: &health
+  start_period: 3m
+  start_interval: 2s
+  interval: 30s
+  timeout: 5s
+  retries: 3
+
+services:
+  agent-init:
+    pull_policy: never
+
+  agent:
+    pull_policy: never
+    labels: &configured
+      biochef.config: ${CONFIG_HASH:?}
+    environment:
+      HTTPS_PROXY: http://egress.silo:3128
+      # Read next to the system's certificates, not in their place.
+      SSL_CERT_FILE: /certs/ca.pem
+      # The mock LS Login signs the visas itself. In production their issuer is
+      # whoever the data access committee uses.
+      BIOCHEF_PASSPORT_VISA_ISSUERS: ${LS_LOGIN_ISSUER}
+      # Only here, where the data is synthetic and the keys can be thrown away.
+      # With this runner a step runs in the agent's container: it can read the
+      # node's keys and database, and reach what `egress` lets through. The agent
+      # writes it to its audit trail at every start.
+      BIOCHEF_RUNNER: subprocess
+      BIOCHEF_REQUIRE_NETWORK_ISOLATION: "false"
+    volumes:
+      - ../../../.local/${SILO}/ca.pem:/certs/ca.pem:ro
+    depends_on:
+      egress: {condition: service_healthy}
+
+  agent-page:
+    pull_policy: never
+    labels: *configured
+    environment:
+      BIOCHEF_PASSPORT_VISA_ISSUERS: ${LS_LOGIN_ISSUER}
+      BIOCHEF_RUNNER: subprocess
+      BIOCHEF_REQUIRE_NETWORK_ISOLATION: "false"
+
+  egress:
+    labels: *configured
+    image: ubuntu/squid:6.6-24.04_beta@sha256:6a097f68bae708cedbabd6188d68c7e2e7a38cedd05a176e1cc0ba29e3bbe029
+    configs:
+      - source: egress-allowlist
+        target: /etc/squid/allowlist.conf
+    volumes:
+      - ../config/egress/squid.conf:/etc/squid/squid.conf:ro
+    networks:
+      silo:
+        aliases: [egress.silo]
+      public:
+    healthcheck:
+      <<: *health
+      # Listening on 3128 (0C38), without a connection that its log would show.
+      test: ["CMD-SHELL", "grep -q ':0C38 .* 0A ' /proc/net/tcp"]
+    restart: unless-stopped
+
+  door:
+    labels: *configured
+    image: quay.io/oauth2-proxy/oauth2-proxy:v7.15.6-alpine@sha256:398b6e2ee5b8c9d61ae8f099236568b9eae9cdc28f5645542bb1e03d57d477ed
+    # The page's group, so it may open the socket, and no other right to it.
+    user: "10002:10001"
+    environment:
+      HTTPS_PROXY: http://egress.silo:3128
+      SSL_CERT_FILE: /certs/ca.pem
+      OAUTH2_PROXY_PROVIDER: oidc
+      OAUTH2_PROXY_OIDC_ISSUER_URL: ${LS_LOGIN_ISSUER}
+      OAUTH2_PROXY_CLIENT_ID: ${SILO}-door
+      OAUTH2_PROXY_CLIENT_SECRET: ${DOOR_CLIENT_SECRET:?}
+      OAUTH2_PROXY_COOKIE_SECRET: ${DOOR_COOKIE_SECRET:?}
+      OAUTH2_PROXY_REDIRECT_URL: ${DOOR_URL:?}/oauth2/callback
+      OAUTH2_PROXY_SCOPE: openid profile email
+      OAUTH2_PROXY_SKIP_PROVIDER_BUTTON: "true"
+      OAUTH2_PROXY_AUTHENTICATED_EMAILS_FILE: /etc/door/data-managers
+      OAUTH2_PROXY_HTTPS_ADDRESS: 0.0.0.0:${DOOR_PORT:?}
+      OAUTH2_PROXY_TLS_CERT_FILE: /certs/door.pem
+      OAUTH2_PROXY_TLS_KEY_FILE: /certs/door.key
+      OAUTH2_PROXY_UPSTREAMS: unix:///run/biochef-page/ui.sock
+    configs:
+      - source: data-managers
+        target: /etc/door/data-managers
+    volumes:
+      - ../../../.local/${SILO}:/certs:ro
+      - page-socket:/run/biochef-page
+    networks: [silo, door]
+    ports:
+      - "${BIND_HOST:?}:${DOOR_PORT}:${DOOR_PORT}"
+    depends_on:
+      agent-page: {condition: service_healthy}
+      egress: {condition: service_healthy}
+    healthcheck:
+      <<: *health
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 ${DOOR_PORT}"]
+    restart: unless-stopped
+
+configs:
+  egress-allowlist:
+    content: |
+      acl allowed_names dstdomain login.${BIOCHEF_DOMAIN:?} ${EGRESS_REGISTRY?}
+      acl allowed_ports port 443 ${HTTPS_PORT:?}
+  data-managers:
+    content: |
+      ${DATA_MANAGER:?}
+
+networks:
+  silo:
+    internal: true
+  public:
+    name: biochef-public
+    external: true
+  door:
+    # A port can only be published from a network that is not internal. Without
+    # masquerading, what the door sends out this way gets no answer.
+    driver_opts:
+      com.docker.network.bridge.enable_ip_masquerade: "false"

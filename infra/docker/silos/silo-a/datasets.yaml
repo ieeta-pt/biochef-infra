@@ -1,0 +1,5 @@
+# What this silo has. A study names the id, and a visa the value.
+silo-a-reads:
+  type: localpath
+  location: reads
+  visa_value: urn:biochef:silo-a-reads

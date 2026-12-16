@@ -1,0 +1,8 @@
+# The login in front of silo B's data manager page.
+client-name: "Silo B, data manager's page"
+client-id: "silo-b-door"
+client-secret: "${SILO_B_DOOR_CLIENT_SECRET}"
+redirect-uris: ["${SILO_B_DOOR_URL}/oauth2/callback"]
+token-endpoint-auth-method: "client_secret_basic"
+scope: ["openid", "profile", "email"]
+grant-types: ["authorization_code"]

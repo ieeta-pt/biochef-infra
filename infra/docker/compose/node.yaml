@@ -1,0 +1,96 @@
+# One node: the agent, its data manager's page, and the folder of its datasets.
+# Nothing here publishes a port. scripts/compose.sh starts it once per silo, with
+# local-node.yaml on top for `make up`.
+
+x-agent: &agent
+  image: biochef-agent:make-up
+  environment: &agent-env
+    BIOCHEF_NODE_NAME: ${SILO:?}
+    BIOCHEF_NODE_SIGNING_KEY: /data/keys/node-signing.pem
+    BIOCHEF_NODE_ENCRYPTION_KEY: /data/keys/node-encryption.pem
+    BIOCHEF_DB_URL: sqlite:////data/agent.db
+    BIOCHEF_AUDIT_LOG: /data/audit.jsonl
+    BIOCHEF_RUN_ROOT: /data/runs
+    # A person releases every result, on the page.
+    BIOCHEF_EGRESS_MODE: manual
+    # Datasets: ids, folders and visa values in one file, the data read-only.
+    BIOCHEF_DATA_SOURCES: localpath
+    BIOCHEF_LOCAL_ROOT: /silo/data
+    BIOCHEF_DATASET_BINDINGS_FILE: /silo/datasets.yaml
+    # Members: LS Login says who they are, and which visas they have.
+    BIOCHEF_LS_LOGIN_ISSUER: ${LS_LOGIN_ISSUER:?}
+    BIOCHEF_EDITOR_CLIENT_ID: ${BIOCHEF_EDITOR_CLIENT_ID:?}
+    BIOCHEF_MEMBER_TOKEN: request
+    BIOCHEF_PASSPORT_REQUIRE_VISA: ControlledAccessGrants
+    # One year. The data access committee of a real dataset sets this.
+    BIOCHEF_PASSPORT_VISA_MAX_AGE: "31536000"
+    # Tools: only what the signed catalogue lists. The registry is read
+    # anonymously, but its client asks for a user when these two are empty.
+    BIOCHEF_TOOL_CATALOG: required
+    REGISTRY_URL: registry.biochef.app
+    REGISTRY_USERNAME: anonymous
+    REGISTRY_PASSWORD: anonymous
+  volumes:
+    - agent-data:/data
+    - ${SILO_FILES:?}:/silo:ro
+
+# Often while a container starts, then twice a minute.
+x-health: &health
+  start_period: 3m
+  start_interval: 2s
+  interval: 30s
+  timeout: 5s
+  retries: 3
+
+services:
+  # At every start: the node's keys and database, made if they are not there.
+  agent-init:
+    <<: *agent
+    command: ["sh", "/init.sh"]
+    volumes:
+      - agent-data:/data
+      - ../config/agent/init.sh:/init.sh:ro
+    network_mode: none
+
+  agent:
+    <<: *agent
+    # Only from inside its own container: the node asks for work, nobody calls it.
+    command: ["uvicorn", "main:app", "--host", "127.0.0.1", "--port", "8000"]
+    networks: [silo]
+    depends_on:
+      agent-init: {condition: service_completed_successfully}
+    healthcheck:
+      <<: *health
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/health', timeout=4)"]
+    restart: unless-stopped
+
+  # The data manager's page. It has no network: whoever opens this socket says who
+  # the user is, so only the login in front of it (`door`) shares the folder.
+  agent-page:
+    <<: *agent
+    command: ["python", "-m", "ui"]
+    environment:
+      <<: *agent-env
+      BIOCHEF_UI_IDENTITY: header
+      BIOCHEF_UI_IDENTITY_HEADER: X-Forwarded-Preferred-Username
+      BIOCHEF_UI_SOCKET: /run/biochef-page/ui.sock
+    volumes:
+      - agent-data:/data
+      - ${SILO_FILES}:/silo:ro
+      - page-socket:/run/biochef-page
+    network_mode: none
+    depends_on:
+      agent-init: {condition: service_completed_successfully}
+    healthcheck:
+      <<: *health
+      test: ["CMD", "python", "-c", "import socket; socket.socket(socket.AF_UNIX).connect('/run/biochef-page/ui.sock')"]
+    restart: unless-stopped
+
+networks:
+  silo:
+
+volumes:
+  agent-data:
+  page-socket:
+    # The agent's user, and a group the door is in. Nobody else may enter.
+    driver_opts: {type: tmpfs, device: tmpfs, o: "uid=10001,gid=10001,mode=0750,size=1m"}

@@ -1,0 +1,25 @@
+# The visas come only from visas/, and are signed with the key the login publishes,
+# so a node finds that key by itself.
+logging:
+  level:
+    root: info
+
+mock-broker:
+  enabled: True
+  issuer: ${LOGIN_URL}/oidc/
+  jku: ${LOGIN_URL}/oidc/jwk
+  path-to-jwk-file: /etc/lsaai-mock/keys.jwks
+  visa-configs-path: /etc/lsaai-mock/ga4gh-broker/users/
+  passport-repositories: []
+
+visa-writers:
+  enabled: False
+
+passport-v1-0:
+  enabled: True
+  auth:
+    - username: "login"
+      password: "${BROKER_PASSWORD}"
+
+passport-v1-2:
+  enabled: False

@@ -1,0 +1,8 @@
+# The mock LS Login, only in `make up`.
+login.{$BIOCHEF_DOMAIN}:{$HTTPS_PORT} {
+	{$CADDY_TLS}
+	reverse_proxy login:8080 {
+		# It does not know it is behind TLS, and sends people to http://.
+		header_down Location ^http:// https://
+	}
+}

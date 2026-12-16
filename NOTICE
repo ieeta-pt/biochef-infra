@@ -1,2 +1,6 @@
 BioChef infra
 Copyright 2026 IEETA
+
+infra/docker/config/login/schema.sql is from the GDI starter kit's LS AAI mock
+(https://github.com/GenomicDataInfrastructure/starter-kit-lsaai-mock), under the
+Apache License 2.0.

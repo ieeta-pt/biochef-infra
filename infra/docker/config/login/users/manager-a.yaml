@@ -1,0 +1,13 @@
+web-display-name: "Manager A, data manager of silo A"
+sub: "manager-a@example.org"
+name: "Manager A"
+preferred-username: "manager-a"
+given-name: "Manager"
+family-name: "A"
+email: "manager-a@example.org"
+email-verified: True
+country: "pt"
+eduperson-entitlement: []
+schac-home-organization: ["example.org"]
+acr: "https://refeds.org/assurance/IAP/low"
+authn-instant: "2026-11-01T10:00:00Z"
