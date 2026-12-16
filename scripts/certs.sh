@@ -23,6 +23,35 @@ if [ ! -e .local/trusted ]; then
 fi
 root=$(mkcert -CAROOT)/rootCA.pem
 
+# A browser installed as a snap has a list of its own, where mkcert does not look.
+# An older certutil writes it: the trust a recent one writes is in a form that the
+# older library in these snaps cannot read, and the browser refuses the CA.
+lists=() names=
+for snap in brave chromium; do
+  [ -d "$HOME/snap/$snap/current" ] || continue
+  ! cmp -s "$root" ".local/trusted-by-$snap.pem" || continue
+  mkdir -p "$HOME/snap/$snap/current/.pki/nssdb"
+  lists+=(-v "$(realpath "$HOME/snap/$snap/current/.pki/nssdb"):/lists/$snap")
+  names+=" $snap"
+done
+if [ -n "$names" ]; then
+  echo "Making the snap browsers trust it too:$names"
+  if docker run --rm "${lists[@]}" -v "$root:/ca.pem:ro" -e OWNER="$(id -u):$(id -g)" \
+    debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e sh -ec '
+      { apt-get update && apt-get install -y libnss3-tools; } >/dev/null 2>&1
+      for list in /lists/*; do
+        [ -e "$list/cert9.db" ] || certutil -N -d "sql:$list" --empty-password
+        certutil -D -d "sql:$list" -n "mkcert development CA" 2>/dev/null || true
+        certutil -A -d "sql:$list" -t C,, -n "mkcert development CA" -i /ca.pem
+        chown "$OWNER" "$list" "$list"/*
+      done'; then
+    for snap in $names; do cp "$root" ".local/trusted-by-$snap.pem"; done
+    echo "Restart the browser if it is open."
+  else
+    echo "That did not work. Import $root in the browser as an authority for websites." >&2
+  fi
+fi
+
 # certificate <path without extension> <CA file> <names...>; it is kept while the
 # CA and the names are the same and it has a month left.
 certificate() {

@@ -49,6 +49,8 @@ make smoke
 | <https://silo-a.localhost:8443> | Silo A's page, where its data manager approves studies and workflows | Manager A |
 | <https://silo-b.localhost:8444> | Silo B's | Manager B |
 
+The certificates come from a local CA that `make up` adds to this machine and its browsers. If a browser still says that the connection is not private, restart it. A browser that `make up` does not know needs `.local/central/ca.pem` imported as an authority for websites.
+
 The mock LS Login shows a list of people and asks for no password. Ana has access to the datasets of both silos, and Bruno to neither. They, their visas and the clients are files in [infra/docker/config/login](infra/docker/config/login).
 
 | Target | Does |
