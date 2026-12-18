@@ -21,12 +21,12 @@ The join request is signed because keys and binding tokens appear in every versi
 ## Versions and approval
 
 1. The proposer signs a version once every member's join request checks out, and stores it in the studies registry. Version 1 is the first one the nodes see.
-2. Each member who runs jobs signs an acceptance of that version. When one of the study's nodes is in `none`, or LS Login has stopped publishing the key that signed their binding token, the editor also sends a new ID token with the acceptance ([identity.md](identity.md#tying-a-members-keys-to-them)). Members who only receive results sign no acceptance: their join request binds them to the study.
+2. Each member signs an acceptance of that version, those who only receive results too: the join request comes before any version, and the acceptance binds the member to this exact one. When one of the study's nodes is in `none`, or LS Login has stopped publishing the key that signed their binding token, the editor also sends a new ID token with the acceptance ([identity.md](identity.md#tying-a-members-keys-to-them)).
 3. Each node gets the version, the draft, the join requests and the acceptances through the coordinator, and checks:
    - the version's study ID is the hash of the draft;
    - each member other than the proposer signed a join request for this study, with the keys the version lists;
    - each member's binding token, or their new ID token.
-4. The node files each member's REMS application ([identity.md](identity.md#rems)). The data manager approves the version on the agent page once every member, those who only receive results included, checks out and the DAC has decided. The node signs the decision, and the coordinator passes it to the studies registry.
+4. Once a member's acceptance arrives, the node files their REMS application ([identity.md](identity.md#rems)). The data manager approves the version on the agent page once every member checks out and the DAC has decided. The node signs the decision, and the coordinator passes it to the studies registry.
 5. A member the node can't verify holds back the approval. The agent page shows them as not verified, and requests under that version are refused as `study_not_approved`.
 
 Only one version of a study is approved on a node at a time: approving v3 withdraws v2, which is then shown as superseded. The editor shows each node's signed decision on each version, so a version that never reached a node shows as not approved there.
@@ -39,7 +39,7 @@ A member adds a workflow to an approved version, by digest and optionally with i
 
 | Event | What happens |
 |---|---|
-| A new version | Every member who runs jobs accepts again, and each node approves again, as above. As soon as a node sees the signed version, it refuses requests signed with keys the version doesn't list, before it approves anything |
+| A new version | Every member accepts again, and each node approves again, as above. As soon as a node holds the new version, signed with the proposer key the approved version lists, it refuses requests signed with keys that version no longer lists, as `key_not_listed`, before it approves anything. Nothing more is encrypted to those keys |
 | Someone joins | The same join request, with the same study ID. Once the proposer accepts it, the next version adds them |
 | A member leaves | A new version without them |
 | Access is revoked in REMS | The member's next request is refused as `access_revoked` |
@@ -50,7 +50,7 @@ A member adds a workflow to an approved version, by digest and optionally with i
 | The site list expires and no newer one arrives | Requests wait, unchecked, until a current list arrives |
 | A node leaves | A pull request removes it from the next signed list |
 | The member's LS Login session ends | The editor's next silent request fails, and it asks the member to log in again |
-| The member's browser or computer is compromised | Whoever controls it can act as the member while in control, but can't copy the keys, and reads only the results sent to that member. The member asks the proposer for a version without their old keys; each node refuses those keys once it sees that version. The member then makes new keys and joins again. Each node's audit log shows every request signed with the old keys |
+| The member's browser or computer is compromised | Whoever controls it can act as the member while in control, but can't copy the keys, and reads only the results sent to that member. The member asks the proposer for a version without their old keys; each node refuses those keys once it holds that version. The member then makes new keys and joins again. Each node's audit log shows every request signed with the old keys |
 
 ## When a study ends
 
