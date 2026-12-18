@@ -44,6 +44,15 @@ git submodule update --remote
 
 The editable draw.io sources are in [docs/diagrams/](docs/diagrams/), and their PNG exports in [docs/diagrams/png/](docs/diagrams/png/).
 
+A change to a `.drawio` file comes with its PNG, exported at scale 1.5 with a 20 px border. From `docs/diagrams/`, for each file, and for each page of a file with several (`--page-index 1`, `2`, …):
+
+```sh
+docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD":/data rlespinasse/drawio-desktop-headless:v1.52.0 \
+  -x -f png -s 1.5 -b 20 -o /data/png/06-identity.png /data/06-identity.drawio
+```
+
+`08-study-and-run.drawio` has two pages: page 1 is `08-study.png`, page 2 `08-run.png`.
+
 ## Contributing
 
 The rules for every BioChef repo are in [CONTRIBUTING.md](CONTRIBUTING.md).
