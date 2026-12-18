@@ -11,7 +11,9 @@ services:
 
   coordinator:
     image: biochef-coordinator:make-up
-    build: ../../../biochef-coordinator
+    build:
+      context: ../../../biochef-coordinator
+      dockerfile: infra/docker/dockerfile/coordinator.Dockerfile
 
   agent:
     image: biochef-agent:make-up
