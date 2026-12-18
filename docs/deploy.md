@@ -32,7 +32,7 @@ None of them take variables. The host's `.env` picks the environment and the var
 | 1 | One door | Only Caddy publishes 80/443; every other service sits on internal Docker networks. Docker-published ports bypass `ufw`, so publish nothing else. |
 | 2 | Host firewall | Allow 80/443. Allow 22 only from IEETA or the VPN. |
 | 3 | Admin surfaces | No public route. Use an SSH tunnel; or a VPN plus a Caddy `remote_ip` allowlist. |
-| 4 | TLS | Caddy obtains and renews the certificates. The site list pins the SHA-256 of the coordinator's public key, the current one and the next ([identity.md](identity.md#keys-and-tokens)). Use the DNS-01 challenge if the server isn't reachable from the internet. |
+| 4 | TLS | Caddy obtains and renews the certificates from a public certificate authority. Use the DNS-01 challenge if the server isn't reachable from the internet. |
 | 5 | mTLS | On `sites.coordinator.`, Caddy asks for the agent's client certificate and passes its SHA-256 to the coordinator in a header it sets itself, overwriting anything the client sent. The coordinator looks it up in the site list, and that node is the caller; a certificate the list doesn't hold is refused. The coordinator is reachable only through Caddy. |
 | 6 | Headers | HSTS, CSP (must allow `blob:` and `'wasm-unsafe-eval'` for WebAssembly), `nosniff`, Referrer-Policy, frame-ancestors. |
 | 7 | Limits | Request size, timeouts, login rate limits. |
@@ -52,9 +52,9 @@ Who opens each connection, and how it is authenticated ([draw.io](diagrams/05-se
 | 5 | Studies registry, coordinator → LS Login | HTTPS | None | Discovery, JWKS |
 | 6 | Editor → registry | OCI over HTTPS | Anonymous | Catalogue, site list, tools |
 | 7 | Coordinator → studies registry | Internal Docker network | Never leaves the server | For the nodes: versions, drafts, join requests, acceptances, workflows. From them: signed decisions |
-| 8 | Agent → `sites.coordinator.` | HTTPS + mTLS | The agent's certificate, found in the site list; the agent checks the coordinator's key against its pin in the list | Polls, agent states, the site list, study documents, tasks; signed decisions, refusals, encrypted partials |
+| 8 | Agent → `sites.coordinator.` | HTTPS + mTLS | The agent's certificate, found in the site list; the agent checks the coordinator's certificate against the public certificate authorities | Polls, agent states, the site list, study documents, tasks; signed decisions, refusals, encrypted partials |
 | 9 | Agent → registry (avenue A) | OCI over HTTPS | Anonymous; signatures checked offline | Tools by digest |
-| 10 | Agent → an archive's download service | HTTPS, htsget | The member's access token from the request, sealed to the node, or the node's own token in `own` ([identity.md](identity.md#the-members-token)) | Data files and slices |
+| 10 | Agent → an archive's download service | HTTPS | The member's access token from the request, sealed to the node, or the node's own token in `own` ([identity.md](identity.md#the-members-token)) | Whole data files |
 | 11 | Agent → LS Login | OIDC token and userinfo | The member's access token from the request; in `own`, the node's own confidential client | LS Login's keys, the member's Passport, and in `own` the exchange and renewals |
 | 12 | Agent → REMS | HTTPS | The node's REMS API key, limited to applying and reading, acting as the member | Applications in the member's name, entitlements ([identity.md](identity.md#rems)) |
 | 13 | CI → registry | OCI push | Robot account (CI secret) | Signed tools, catalogue, site list |
@@ -82,8 +82,8 @@ The site list says which nodes exist. It is built in a repository of its own, wh
 
 1. The node operator installs the agent, which makes the node's keys and certificate, and exports the file the node sends to join ([agent.md](agent.md#node-keys)): its public keys, the SHA-256 of its certificate, its member token mode and scope, and a public description of each dataset.
 2. A person at the node opens a pull request with that file. CI checks the schema, that the keys parse, and that the node ID and certificate are unique. The reviewers confirm the key fingerprints with the operator by another channel.
-3. On merge, CI builds the list with the addresses of the studies registry and the coordinator and the SHA-256 of the coordinator's public key, gives it a version and an expiry, signs it with the list's Ed25519 key and publishes it to the registry. It publishes again before the expiry. The key is a secret of that CI, used only by the job that runs after a merge, never by a pull request's checks.
-4. The editor checks the list's signature and expiry in the browser, against the public key built into it. Each agent gets the list from the coordinator, checks them against `BIOCHEF_FEDERATION_KEY`, and accepts only a version that never goes backwards.
+3. On merge, CI builds the list with the addresses of the studies registry and the coordinator, gives it a version and an expiry, signs it with the list's Ed25519 key and publishes it to the registry. It publishes again before the expiry. The key is a secret of that CI, used only by the job that runs after a merge, never by a pull request's checks.
+4. The editor checks the list's signature and expiry in the browser, against the public key built into it. Each agent gets the list from the coordinator, checks it against `BIOCHEF_FEDERATION_KEY`, and accepts only a version that never goes backwards.
 5. A node leaves the list, or changes its keys, by another pull request.
 
 ## Nodes

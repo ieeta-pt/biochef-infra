@@ -23,17 +23,17 @@ The agent gets each study's versions, draft, join requests, acceptances and work
 
 A task runs only if all of these hold, checked in this order:
 
-1. It is signed by a member of the study version it names, with the signing key that version lists for them, and the newest signed version the node has seen still lists that key.
+1. It is signed by a member of the study version it names, with the signing key that version lists for them, and the member's identity is verified. A newer version the node holds, signed with the proposer key the approved version lists, decides who may sign: a key it no longer lists for the member is refused as `key_not_listed`.
 2. It is for this node.
 3. That study version is approved on this node.
 4. The workflow is approved for that study version.
-5. Neither the request nor the study has expired.
-6. It is not a replay. The same task delivered again joins the first run, or gets the same refusal.
-7. It decrypts with the node's encryption key.
-8. The workflow rebuilt from the decrypted tools and values has the digest the member signed.
-9. The member may use every dataset it names: REMS says they are still entitled, with an approved application for this study version. A node in `request` or `own` opens the member's token here and checks their visas too ([identity.md](identity.md#the-members-token)). A node in `none` refuses an archive binding at start, since it has no token to read the archive with.
-10. Every dataset it names is bound to data on this node.
-11. The bound files give the workflow every input it expects. One that cannot be matched is refused, never guessed.
+5. Every dataset it names is in that study version.
+6. Neither the request nor the study has expired.
+7. It is not a replay. The same task delivered again joins the first run, or gets the same refusal.
+8. It decrypts with the node's encryption key.
+9. The workflow rebuilt from the decrypted tools and values has the digest the member signed.
+10. The member may use every dataset it names: REMS says they are still entitled, with an approved application for this study version. A node in `request` or `own` opens the member's token here and checks their visas too ([identity.md](identity.md#the-members-token)). A node in `none` refuses an archive binding at start, since it has no token to read the archive with.
+11. Every dataset it names is bound to data on this node, and the bound files give the workflow every input it expects. One that cannot be matched is refused, never guessed.
 
 ## The agent page
 
@@ -103,7 +103,7 @@ Nothing leaves before egress:
 
 1. The agent checks the outputs against the study's output rules: the file types and sizes the study allows. Rules it can't check are marked as not checked. Files that fail never leave.
 2. The data manager releases or withholds them on the agent page, with a signed decision.
-3. Only released files are encrypted to each result recipient's key and signed, and the node records who they were for. A withheld result is sent as a signed notice with no files, so the member knows.
+3. Only released files are encrypted to each result recipient's key and signed, and the node records who they were for. Nothing is encrypted to a result key that a newer version no longer lists (check 1), and that result is withheld. A withheld result is sent as a signed notice with no files, so the member knows.
 
 Outputs are kept on the node until they are sent or withheld, and deleted after the node's keep period.
 

@@ -8,7 +8,7 @@ This doc covers how members log in, how their keys are tied to them, how nodes a
 |---|---|---|
 | LS Login | The identity provider. It logs members in, signs the ID tokens that name them and tie their keys to them, and gives a node the member's Passport | Its published keys |
 | Editor | Makes and holds the member's keys, gets their tokens, signs and encrypts requests. A public client at LS Login, with PKCE | The member's login |
-| Studies registry, coordinator | Check the member's ID token on every call from the editor. The coordinator also checks the agent's certificate on every call from a node | Their HTTPS certificates; agents also check the coordinator's key against the site list |
+| Studies registry, coordinator | Check the member's ID token on every call from the editor. The coordinator also checks the agent's certificate on every call from a node | Their HTTPS certificates, from public certificate authorities |
 | Agent | Checks every study, member and request before it reads any data | Its TLS certificate, pinned in the site list |
 | Data manager | Approves on the agent page, inside the node | The node's own login; the node's approval key signs |
 | CI | Builds, signs and publishes tools, the catalogue and the site list | GitHub OIDC and registry credentials |
@@ -34,7 +34,7 @@ This doc covers how members log in, how their keys are tied to them, how nodes a
 | Node's approval key | The agent | An Ed25519 key pair. It signs every decision and partial the node makes | The editor, and anyone reading the decisions |
 | Node's encryption key | The agent | An age X25519 key pair. Payloads and sealed tokens are encrypted to it | Nobody: only the node decrypts |
 | Node's TLS certificate | The agent | Its client certificate for mTLS. The site list pins its SHA-256 | The coordinator |
-| Services' HTTPS keys | BioChef | Certificates from public certificate authorities. The site list also pins the SHA-256 of the coordinator's public key, the current one and the next, so the key can change without an outage | The browser; every agent, which refuses a coordinator whose key is not pinned |
+| Services' HTTPS keys | BioChef | Certificates from public certificate authorities | The browser, and every agent for the coordinator |
 | Site list key | The site list repository's CI | An Ed25519 key pair. Only the job that runs after a merge uses the private key. The editor has the public key built in, and every agent has it in its settings | The editor and every node |
 
 ## Tying a member's keys to them
@@ -120,7 +120,7 @@ A node that has the member's token checks their visas for every dataset a job re
 
 Every node takes its approvals from REMS, where a DAC approves an application per member and per study version.
 
-1. Once a member is verified and every dataset of the study is bound with a visa value, the node files a REMS application in the member's name, with the study attached. A new study version means new applications.
+1. Once a member has accepted the study version and is verified, and every dataset of the study is bound with a visa value, the node files a REMS application in the member's name, with the study attached. An application with licences stays a draft, which the member submits in REMS, accepting the licences there. A new study version means new applications.
 2. The DAC's approval gives the member an entitlement to each dataset and, where an archive reads visas, the visa in their Passport. The DAC sets each entitlement's end to the study's `ends_at`.
 3. On every request, the node asks REMS that the member is still entitled to each dataset, and that their own application for this study version is approved. REMS entitles per dataset, so another version's approval would count otherwise.
 4. The node never closes an application. When the DAC approves a member's application for a new version, it closes that member's older ones by hand. To help, the node's application lists the member's older applications still open.
@@ -148,4 +148,4 @@ Every node takes its approvals from REMS, where a DAC approves an application pe
 - Identify people as `issuer#sub`.
 - Keep authorization in BioChef data (studies, local policy) and REMS, never in identity-provider claims. Visas are the exception: each node checks them for the datasets a job reads.
 - Read visas through one adapter, with LS Login, REMS or a mock as its source.
-- Nodes act only on what is signed by a member, a node or LS Login, the tokens sealed to them, the visas, REMS and mTLS.
+- Nodes act only on what is signed by a member, a node, LS Login or the site list's CI, the tokens sealed to them, the visas, REMS and mTLS.
