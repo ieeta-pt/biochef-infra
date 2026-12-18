@@ -1,0 +1,39 @@
+# The only way in to the central services: no other container of theirs publishes a
+# port.
+{
+	admin off
+}
+
+(site) {
+	# Empty where Caddy gets its own certificates. `make up` names local ones.
+	{$CADDY_TLS}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		-Server
+	}
+}
+
+# The editor: static files, and tools that run in the browser as WebAssembly.
+# COOP and COEP give them shared memory (crossOriginIsolated).
+{$BIOCHEF_DOMAIN}:{$HTTPS_PORT} {
+	import site
+	header {
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' blob: data: https://registry.biochef.app; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+		Cross-Origin-Opener-Policy same-origin
+		Cross-Origin-Embedder-Policy require-corp
+	}
+	reverse_proxy editor:8080
+}
+
+# The coordinator's API for members, who send their LS Login ID token.
+coordinator.{$BIOCHEF_DOMAIN}:{$HTTPS_PORT} {
+	import site
+	# The API for agents is not for this name.
+	respond /api/agent/* 404
+	reverse_proxy coordinator:8000
+}
+
+# What an environment adds: for `make up`, the mock LS Login.
+import /etc/caddy/sites/*.caddy

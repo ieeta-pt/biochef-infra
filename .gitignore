@@ -1,0 +1,3 @@
+# Made on this machine by `make up`: settings with secrets, certificates, the tools tar.
+/.local/
+/env/*.env

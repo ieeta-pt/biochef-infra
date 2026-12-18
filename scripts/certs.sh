@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# Makes .local/: the certificates, and the key the mock LS Login signs with.
+#
+#   central/   for the BioChef names, from mkcert's CA, which this machine trusts
+#   silo-a/    for the door of each silo, and ca.pem, the CAs its containers trust
+#   silo-b/
+#   silo-ca/   the silos' own CA, for a registry inside a silo. This machine does
+#              not trust it: it signs a name that is also a real one
+#   login/     the mock LS Login's signing key
+set -euo pipefail
+cd "$(dirname "$0")/.."
+. env/local.env
+
+# Containers run as users this machine does not know, so the files are readable.
+# The folder is not: nobody else on this machine gets in.
+mkdir -p .local/{central,login,silo-a,silo-b,silo-ca,tools}
+chmod 700 .local
+
+if [ ! -e .local/trusted ]; then
+  echo "Making this machine trust mkcert's local CA. It asks for your password if it does not yet."
+  mkcert -install
+  touch .local/trusted
+fi
+root=$(mkcert -CAROOT)/rootCA.pem
+
+# A browser installed as a snap has a list of its own, where mkcert does not look.
+# An older certutil writes it: the trust a recent one writes is in a form that the
+# older library in these snaps cannot read, and the browser refuses the CA.
+lists=() names=
+for snap in brave chromium; do
+  [ -d "$HOME/snap/$snap/current" ] || continue
+  ! cmp -s "$root" ".local/trusted-by-$snap.pem" || continue
+  mkdir -p "$HOME/snap/$snap/current/.pki/nssdb"
+  lists+=(-v "$(realpath "$HOME/snap/$snap/current/.pki/nssdb"):/lists/$snap")
+  names+=" $snap"
+done
+if [ -n "$names" ]; then
+  echo "Making the snap browsers trust it too:$names"
+  if docker run --rm "${lists[@]}" -v "$root:/ca.pem:ro" -e OWNER="$(id -u):$(id -g)" \
+    debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e sh -ec '
+      { apt-get update && apt-get install -y libnss3-tools; } >/dev/null 2>&1
+      for list in /lists/*; do
+        [ -e "$list/cert9.db" ] || certutil -N -d "sql:$list" --empty-password
+        certutil -D -d "sql:$list" -n "mkcert development CA" 2>/dev/null || true
+        certutil -A -d "sql:$list" -t C,, -n "mkcert development CA" -i /ca.pem
+        chown "$OWNER" "$list" "$list"/*
+      done'; then
+    for snap in $names; do cp "$root" ".local/trusted-by-$snap.pem"; done
+    echo "Restart the browser if it is open."
+  else
+    echo "That did not work. Import $root in the browser as an authority for websites." >&2
+  fi
+fi
+
+# certificate <path without extension> <CA file> <names...>; it is kept while the
+# CA and the names are the same and it has a month left.
+certificate() {
+  local path=$1 ca=$2; shift 2
+  if [ -f "$path.pem" ] && [ "$(cat "$path.names" 2>/dev/null)" = "$*" ] &&
+     openssl verify -CAfile "$ca" "$path.pem" >/dev/null 2>&1 &&
+     openssl x509 -checkend 2592000 -noout -in "$path.pem" >/dev/null; then return; fi
+  CAROOT=$(dirname "$ca") mkcert -cert-file "$path.pem" -key-file "$path.key" "$@" >/dev/null 2>&1
+  chmod 644 "$path.key"
+  echo "$*" > "$path.names"
+  echo "Made a certificate for $*"
+}
+
+certificate .local/central/site "$root" "$BIOCHEF_DOMAIN" "*.$BIOCHEF_DOMAIN"
+for silo in silo-a silo-b; do
+  certificate ".local/$silo/door" "$root" "$silo.localhost"
+  certificate ".local/$silo/registry" "$PWD/.local/silo-ca/rootCA.pem" registry.biochef.app
+  cat "$root" .local/silo-ca/rootCA.pem > ".local/$silo/ca.pem"
+done
+cp "$root" .local/central/ca.pem
+chmod 644 .local/central/ca.pem
+
+if [ ! -s .local/login/login.jwks ]; then
+  image=$(scripts/compose.sh central config --format json | jq -r .services.login.image)
+  docker run --rm --network none -v "$PWD/infra/docker/config/login:/config:ro" "$image" \
+    java /config/NewKey.java > .local/login/login.jwks
+  echo "Made the mock LS Login's signing key"
+fi

@@ -1,0 +1,13 @@
+web-display-name: "Bruno, researcher with access to another dataset"
+sub: "bruno@example.org"
+name: "Bruno Demo"
+preferred-username: "bruno"
+given-name: "Bruno"
+family-name: "Demo"
+email: "bruno@example.org"
+email-verified: True
+country: "pt"
+eduperson-entitlement: []
+schac-home-organization: ["example.org"]
+acr: "https://refeds.org/assurance/IAP/low"
+authn-instant: "2026-11-01T10:00:00Z"

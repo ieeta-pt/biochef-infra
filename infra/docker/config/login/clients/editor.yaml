@@ -1,0 +1,9 @@
+# The editor: a public client with PKCE.
+client-name: "BioChef editor"
+client-id: "${BIOCHEF_EDITOR_CLIENT_ID}"
+redirect-uris: ["${EDITOR_URL}/"]
+token-endpoint-auth-method: "none"
+code-challenge-method: "S256"
+scope: ["openid", "profile", "email", "ga4gh_passport_v1", "offline_access"]
+grant-types: ["authorization_code", "refresh_token"]
+refresh-token-validity-seconds: 2678400

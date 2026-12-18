@@ -1,0 +1,58 @@
+# For a silo with TOOLS_FROM=silo: a registry inside it, filled from a tar. The
+# signed catalogue names registry.biochef.app and the agent refuses it from any
+# other name, so inside the silo that name is this registry.
+
+# Often while a container starts, then twice a minute.
+x-health: &health
+  start_period: 3m
+  start_interval: 2s
+  interval: 30s
+  timeout: 5s
+  retries: 3
+
+services:
+  registry:
+    labels: &configured
+      biochef.config: ${CONFIG_HASH:?}
+    image: registry:2.8.3@sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373
+    environment:
+      REGISTRY_HTTP_ADDR: 0.0.0.0:443
+      # From the silo's own CA, which nothing outside the silo trusts.
+      REGISTRY_HTTP_TLS_CERTIFICATE: /certs/registry.pem
+      REGISTRY_HTTP_TLS_KEY: /certs/registry.key
+    volumes:
+      - registry-data:/var/lib/registry
+      - ../../../.local/${SILO}:/certs:ro
+    networks:
+      silo:
+        aliases: [registry.biochef.app]
+    healthcheck:
+      <<: *health
+      test: ["CMD", "wget", "-q", "--no-check-certificate", "-O", "/dev/null", "https://127.0.0.1/v2/"]
+    restart: unless-stopped
+
+  # Copies what the registry does not have yet, then ends.
+  registry-load:
+    image: biochef-hub:make-up
+    pull_policy: never
+    command: ["mirror", "--from", "/tools/tools.tar", "--to", "registry.biochef.app",
+              "--catalog-public-jwk", "/tools/catalog-key.jwk"]
+    environment:
+      REQUESTS_CA_BUNDLE: /certs/ca.pem
+    volumes:
+      - ../../../.local/tools/tools.tar:/tools/tools.tar:ro
+      - ../../../biochef-recipes/signing/biochef-catalog-public-key.jwk.json:/tools/catalog-key.jwk:ro
+      - ../../../.local/${SILO}/ca.pem:/certs/ca.pem:ro
+    networks: [silo]
+    depends_on:
+      registry: {condition: service_healthy}
+
+  agent:
+    environment:
+      NO_PROXY: registry.biochef.app
+      REQUESTS_CA_BUNDLE: /certs/ca.pem
+    depends_on:
+      registry-load: {condition: service_completed_successfully}
+
+volumes:
+  registry-data:

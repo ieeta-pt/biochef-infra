@@ -1,0 +1,4 @@
+userId: "ana@example.org"
+visas:
+  - {type: "ControlledAccessGrants", value: "urn:biochef:silo-a-reads", source: "https://dac.example.org/", by: "dac", asserted: ${VISA_ASSERTED}, expires: 2147483647}
+  - {type: "ControlledAccessGrants", value: "urn:biochef:silo-b-reads", source: "https://dac.example.org/", by: "dac", asserted: ${VISA_ASSERTED}, expires: 2147483647}

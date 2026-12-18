@@ -1,0 +1,3 @@
+userId: "bruno@example.org"
+visas:
+  - {type: "ControlledAccessGrants", value: "urn:biochef:another-dataset", source: "https://dac.example.org/", by: "dac", asserted: ${VISA_ASSERTED}, expires: 2147483647}

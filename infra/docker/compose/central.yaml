@@ -1,0 +1,79 @@
+# The central services. scripts/compose.sh starts them, with local-central.yaml on
+# top for `make up`.
+#
+#   public    what the internet is in production: only Caddy is on it, and the
+#             silos' egress proxies reach it from there
+#   central   the services behind Caddy
+#   ...-db    one per database, with no way out
+name: biochef
+
+# Often while a container starts, then twice a minute.
+x-health: &health
+  start_period: 3m
+  start_interval: 2s
+  interval: 30s
+  timeout: 5s
+  retries: 3
+
+services:
+  caddy:
+    image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    environment:
+      BIOCHEF_DOMAIN: ${BIOCHEF_DOMAIN:?}
+      HTTPS_PORT: ${HTTPS_PORT:?}
+    ports:
+      - "${BIND_HOST:?}:${HTTPS_PORT}:${HTTPS_PORT}"
+    volumes:
+      - ../config/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    networks: [public, central]
+    healthcheck:
+      <<: *health
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 $$HTTPS_PORT"]
+    restart: unless-stopped
+
+  editor:
+    image: biochef-editor:make-up
+    networks: [central]
+    healthcheck:
+      <<: *health
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
+    restart: unless-stopped
+
+  coordinator:
+    image: biochef-coordinator:make-up
+    environment:
+      COORDINATOR_DATABASE_URL: postgresql+psycopg://coordinator:${COORDINATOR_DB_PASSWORD:?}@coordinator-db:5432/coordinator
+      COORDINATOR_OIDC_ISSUERS: '["${LS_LOGIN_ISSUER:?}"]'
+      COORDINATOR_OIDC_AUDIENCE: ${BIOCHEF_EDITOR_CLIENT_ID:?}
+    networks: [central, coordinator-db]
+    depends_on:
+      coordinator-db: {condition: service_healthy}
+    healthcheck:
+      <<: *health
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/healthz', timeout=4)"]
+    restart: unless-stopped
+
+  coordinator-db:
+    image: postgres:18@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1
+    environment:
+      POSTGRES_USER: coordinator
+      POSTGRES_PASSWORD: ${COORDINATOR_DB_PASSWORD}
+    volumes:
+      - coordinator-db:/var/lib/postgresql
+    networks: [coordinator-db]
+    healthcheck:
+      <<: *health
+      test: ["CMD", "pg_isready", "-U", "coordinator"]
+    restart: unless-stopped
+
+networks:
+  public:
+    name: biochef-public
+  central:
+  coordinator-db:
+    internal: true
+
+volumes:
+  caddy-data:
+  coordinator-db:
