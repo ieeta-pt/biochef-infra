@@ -33,7 +33,7 @@ git submodule update --remote
 
 ## Run it locally
 
-`make up` starts BioChef on this machine: the central services, a mock LS Login, and two silos that stand for two nodes.
+`make up` starts BioChef on this machine: the central services (the editor, the coordinator and the studies registry), a mock LS Login, and two silos that stand for two nodes.
 
 **It needs** Docker 27 or later with Compose 2.30 or later, `make`, [mkcert](https://github.com/FiloSottile/mkcert#installation), `openssl`, `jq` and `curl`. The first run takes several minutes and about 8 GB of disk.
 
@@ -41,6 +41,7 @@ git submodule update --remote
 git submodule update --init
 make up
 make smoke
+make demo
 ```
 
 | Address | What it is | Log in as |
@@ -48,6 +49,7 @@ make smoke
 | <https://biochef.localhost> | The editor, with the tools of `registry.biochef.app` | |
 | <https://silo-a.localhost:8443> | Silo A's page, where its data manager approves studies and workflows | Manager A |
 | <https://silo-b.localhost:8444> | Silo B's | Manager B |
+| <https://studies.biochef.localhost> | The studies registry's API for members, which the editor calls | |
 
 The certificates come from a local CA that `make up` adds to this machine and its browsers. If a browser still says that the connection is not private, restart it. A browser that `make up` does not know needs `.local/central/ca.pem` imported as an authority for websites.
 
@@ -57,11 +59,15 @@ The mock LS Login shows a list of people and asks for no password. Ana has acces
 |---|---|
 | `make up` | Builds and starts everything. Run it again after a `git pull` or a change: only what changed restarts |
 | `make smoke` | Checks that it works and that the silos are closed |
+| `make demo` | Runs a study on both silos, from its proposal to its results, and waits while each data manager approves on their page. `make demo AUTO=1` approves for them |
+| `make sitelist` | Signs the site list again from the silos' files, with a local key. `make up` does it too |
 | `make down` | Stops it. Keys, databases and registries stay |
 | `make reset` | Stops it and deletes them, after asking |
 | `make shell SILO=silo-b` | A shell in a silo's agent |
 | `make logs S=silo-a`, `make ps` | Logs and states |
 | `make tools` | Downloads the signed tools again for silo B |
+
+Until the editor has studies and jobs, the researchers of `make demo` are [scripts/researcher.py](scripts/researcher.py), which calls the studies registry as the editor will. Until the coordinator passes studies on, [scripts/relay.py](scripts/relay.py) does it between the registry and the silos.
 
 The settings are in `env/`, one file for each part, made from the `.env.example` files next to them with random secrets. If something else uses port 443, set `HTTPS_PORT` in `env/local.env`.
 
@@ -70,7 +76,7 @@ The settings are in `env/`, one file for each part, made from the `.env.example`
 | | Detail |
 |---|---|
 | In | Nothing. Its network has no route in, and the agent's API listens only inside the agent's container |
-| Out | Only through the silo's egress proxy, which opens tunnels to the names in its allowlist: LS Login, and for silo A `registry.biochef.app` |
+| Out | Only through the silo's egress proxy, which opens tunnels to the names in its allowlist: LS Login, `sites.coordinator.`, where the node shows its certificate, and for silo A `registry.biochef.app` |
 | Tools | Silo A pulls from `registry.biochef.app`. Silo B has a registry of its own, filled from a tar, and cannot reach the public one. `TOOLS_FROM` in `env/silo-*.env` picks. Either way the agent runs only what the signed catalogue lists |
 | Its page | On no network. The silo's own login is in front, and lets in only its data manager |
 | Data | Synthetic, read-only, in [infra/docker/silos](infra/docker/silos) |

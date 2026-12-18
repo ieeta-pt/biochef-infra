@@ -15,7 +15,12 @@ suffix=; [ "$HTTPS_PORT" = 443 ] || suffix=":$HTTPS_PORT"
 EDITOR_URL=https://$BIOCHEF_DOMAIN$suffix
 LOGIN_URL=https://login.$BIOCHEF_DOMAIN$suffix
 COORDINATOR_URL=https://coordinator.$BIOCHEF_DOMAIN$suffix
+SITES_URL=https://sites.coordinator.$BIOCHEF_DOMAIN$suffix
+STUDIES_URL=https://studies.$BIOCHEF_DOMAIN$suffix
 LS_LOGIN_ISSUER=$LOGIN_URL/oidc/
+LS_LOGIN_ORIGIN=$LOGIN_URL
+ORIGIN_PORT=$suffix
+SITE_LIST_REGISTRY=http://site-list:5000
 SILO_A_DOOR_URL=https://silo-a.localhost:$(setting silo-a DOOR_PORT)
 SILO_B_DOOR_URL=https://silo-b.localhost:$(setting silo-b DOOR_PORT)
 

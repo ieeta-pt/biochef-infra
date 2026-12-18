@@ -11,6 +11,9 @@ x-agent: &agent
     BIOCHEF_DB_URL: sqlite:////data/agent.db
     BIOCHEF_AUDIT_LOG: /data/audit.jsonl
     BIOCHEF_RUN_ROOT: /data/runs
+    # What the coordinator knows the node by, made at the first start.
+    BIOCHEF_COORDINATOR_CLIENT_CERT: /data/keys/node-certificate.pem
+    BIOCHEF_COORDINATOR_CLIENT_KEY: /data/keys/node-certificate-key.pem
     # A person releases every result, on the page.
     BIOCHEF_EGRESS_MODE: manual
     # Datasets: ids, folders and visa values in one file, the data read-only.
@@ -43,12 +46,14 @@ x-health: &health
   retries: 3
 
 services:
-  # At every start: the node's keys and database, made if they are not there.
+  # At every start: the node's keys, certificate and database, made if they are not
+  # there, and its file for the site list.
   agent-init:
     <<: *agent
     command: ["sh", "/init.sh"]
     volumes:
       - agent-data:/data
+      - ${SILO_FILES}:/silo:ro
       - ../config/agent/init.sh:/init.sh:ro
     network_mode: none
 

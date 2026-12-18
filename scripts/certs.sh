@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Makes .local/: the certificates, and the key the mock LS Login signs with.
+# Makes .local/: the certificates, and the keys that sign in place of production's.
 #
 #   central/   for the BioChef names, from mkcert's CA, which this machine trusts
 #   silo-a/    for the door of each silo, and ca.pem, the CAs its containers trust
@@ -7,13 +7,16 @@
 #   silo-ca/   the silos' own CA, for a registry inside a silo. This machine does
 #              not trust it: it signs a name that is also a real one
 #   login/     the mock LS Login's signing key
+#   studies/   the key the studies registry signs its statements with
+#   site-list/ the key `make sitelist` signs the site list with
+#              (each with its public half, public.pem)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 . env/local.env
 
 # Containers run as users this machine does not know, so the files are readable.
 # The folder is not: nobody else on this machine gets in.
-mkdir -p .local/{central,login,silo-a,silo-b,silo-ca,tools}
+mkdir -p .local/{central,login,silo-a,silo-b,silo-ca,tools,studies,site-list}
 chmod 700 .local
 
 if [ ! -e .local/trusted ]; then
@@ -65,7 +68,7 @@ certificate() {
   echo "Made a certificate for $*"
 }
 
-certificate .local/central/site "$root" "$BIOCHEF_DOMAIN" "*.$BIOCHEF_DOMAIN"
+certificate .local/central/site "$root" "$BIOCHEF_DOMAIN" "*.$BIOCHEF_DOMAIN" "sites.coordinator.$BIOCHEF_DOMAIN"
 for silo in silo-a silo-b; do
   certificate ".local/$silo/door" "$root" "$silo.localhost"
   certificate ".local/$silo/registry" "$PWD/.local/silo-ca/rootCA.pem" registry.biochef.app
@@ -80,3 +83,12 @@ if [ ! -s .local/login/login.jwks ]; then
     java /config/NewKey.java > .local/login/login.jwks
   echo "Made the mock LS Login's signing key"
 fi
+
+# Ed25519, as production's. Made once: a list or statement signed before stays valid.
+for signer in studies site-list; do
+  [ -s ".local/$signer/key.pem" ] && continue
+  openssl genpkey -algorithm ed25519 -out ".local/$signer/key.pem"
+  openssl pkey -in ".local/$signer/key.pem" -pubout -out ".local/$signer/public.pem"
+  chmod 644 ".local/$signer/key.pem"
+  echo "Made the key of the $signer signatures"
+done

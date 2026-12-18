@@ -1,6 +1,6 @@
 # The whole platform on this machine. `make help` lists the targets.
 .DEFAULT_GOAL := help
-.PHONY: help up local down reset ps logs shell smoke env doctor tools
+.PHONY: help up local down reset ps logs shell smoke demo sitelist env doctor tools
 MAKEFLAGS += --no-print-directory
 
 UNITS = central silo-a silo-b
@@ -37,6 +37,12 @@ shell: ## A shell in a silo's agent: make shell SILO=silo-a|silo-b
 
 smoke: ## Check that everything works and that the silos are closed
 	@scripts/smoke.sh
+
+demo: ## A study on both silos, with you approving on their pages. AUTO=1 approves for you
+	@scripts/demo.sh
+
+sitelist: ## Sign the site list again, from the silos' files, and publish it
+	@scripts/sitelist.sh
 
 env: ## Make env/*.env from the examples
 	@scripts/env.sh

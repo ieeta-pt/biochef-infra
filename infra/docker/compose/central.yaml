@@ -5,6 +5,9 @@
 #             silos' egress proxies reach it from there
 #   central   the services behind Caddy
 #   ...-db    one per database, with no way out
+#
+# The studies registry has two APIs: one for members, which Caddy serves at
+# studies., and one for the coordinator, on `central` only.
 name: biochef
 
 # Often while a container starts, then twice a minute.
@@ -21,6 +24,9 @@ services:
     environment:
       BIOCHEF_DOMAIN: ${BIOCHEF_DOMAIN:?}
       HTTPS_PORT: ${HTTPS_PORT:?}
+      # What the addresses carry after the name: empty on 443, else :HTTPS_PORT.
+      ORIGIN_PORT: ${ORIGIN_PORT?}
+      LS_LOGIN_ORIGIN: ${LS_LOGIN_ORIGIN:?}
     ports:
       - "${BIND_HOST:?}:${HTTPS_PORT}:${HTTPS_PORT}"
     volumes:
@@ -67,13 +73,71 @@ services:
       test: ["CMD", "pg_isready", "-U", "coordinator"]
     restart: unless-stopped
 
+  studies-api:
+    image: biochef-studies:make-up
+    command: ["members"]
+    environment:
+      <<: &studies-db
+        STUDIES_DATABASE_URL: postgresql+psycopg://studies@studies-db:5432/studies
+        STUDIES_DATABASE_PASSWORD_FILE: /run/secrets/studies-db-password
+      STUDIES_OIDC_ISSUERS: '["${LS_LOGIN_ISSUER}"]'
+      STUDIES_OIDC_AUDIENCE: ${BIOCHEF_EDITOR_CLIENT_ID}
+      STUDIES_EDITOR_ORIGINS: '["${EDITOR_URL:?}"]'
+    secrets: [studies-db-password]
+    networks: [central, studies-db]
+    depends_on:
+      # Which brings the database up to date first.
+      studies-internal: {condition: service_healthy}
+    restart: unless-stopped
+
+  studies-internal:
+    image: biochef-studies:make-up
+    command: ["internal"]
+    environment:
+      <<: *studies-db
+      STUDIES_COORDINATOR_TOKEN_FILE: /run/secrets/studies-coordinator-token
+      STUDIES_STATEMENT_KEY_FILE: /run/secrets/studies-statement-key
+      STUDIES_SITE_LIST_REGISTRY: ${SITE_LIST_REGISTRY:?}
+      STUDIES_SITE_LIST_PUBLIC_KEY_FILE: /run/secrets/site-list-public-key
+    secrets: [studies-db-password, studies-coordinator-token, studies-statement-key, site-list-public-key]
+    networks: [central, studies-db]
+    depends_on:
+      studies-db: {condition: service_healthy}
+    restart: unless-stopped
+
+  studies-db:
+    image: postgres:18@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1
+    environment:
+      POSTGRES_USER: studies
+      POSTGRES_PASSWORD_FILE: /run/secrets/studies-db-password
+    secrets: [studies-db-password]
+    volumes:
+      - studies-db:/var/lib/postgresql
+    networks: [studies-db]
+    healthcheck:
+      <<: *health
+      test: ["CMD", "pg_isready", "-U", "studies"]
+    restart: unless-stopped
+
+# Two more are files, which each environment names: studies-statement-key, the
+# registry's Ed25519 key, and site-list-public-key (local-central.yaml for `make up`).
+secrets:
+  studies-db-password:
+    environment: STUDIES_DB_PASSWORD
+  # The coordinator sends it to the studies registry's internal API.
+  studies-coordinator-token:
+    environment: STUDIES_COORDINATOR_TOKEN
+
 networks:
   public:
     name: biochef-public
   central:
   coordinator-db:
     internal: true
+  studies-db:
+    internal: true
 
 volumes:
   caddy-data:
   coordinator-db:
+  studies-db:
