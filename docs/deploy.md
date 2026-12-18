@@ -16,6 +16,8 @@ None of them take variables. The host's `.env` picks the environment and the var
 
 `make deploy` installs the studies registry, the coordinator and the global registry on one server with Docker Compose, behind Caddy ([draw.io](diagrams/03-central-deploy.drawio)). The catalogue, the studies registry and the coordinator each have their own Postgres database, and keep all their state there, so each can run as several instances. The unit holds no agent and no build tooling: agents run in nodes, and tools are built in CI.
 
+![Central server](diagrams/png/03-central-deploy.png)
+
 | Name | Serves | Public? |
 |---|---|---|
 | `home.biochef.app` | Landing page and tutorials | Yes |
@@ -43,6 +45,8 @@ None of them take variables. The host's `.env` picks the environment and the var
 
 Who opens each connection, and how it is authenticated ([draw.io](diagrams/05-security-connections.drawio)). Nothing opens a connection into a node.
 
+![Connections](diagrams/png/05-security-connections.png)
+
 | # | From → to | Protocol | Authentication | Carries |
 |---|---|---|---|---|
 | 1 | Browser → the editor | HTTPS | None | The editor bundle |
@@ -65,7 +69,23 @@ Never routed: the databases, the Docker socket, monitoring, and the agent API an
 
 ## Registry
 
-One global registry, read anonymously, ships with `make deploy`. It holds tools, the signed catalogue, the signed site list and synthetic datasets. The editor shows the nodes and their datasets from the site list, and offers only the tools the selected nodes can run ([draw.io](diagrams/07-registry-catalogue.drawio)).
+One global registry, read anonymously, ships with `make deploy`. It holds tools, the signed catalogue, the signed site list and synthetic datasets. The editor shows the nodes and their datasets from the site list, and offers only the tools the selected nodes can run.
+
+```mermaid
+flowchart LR
+  HUB["Tools hub CI"] -->|"signed tools, catalogue"| REG[("Global registry<br/>tools, catalogue, site list,<br/>synthetic datasets")]
+  SL["Site list repository CI"] -->|"signed site list"| REG
+  ED["Editor"] -->|"reads, anonymously"| REG
+  subgraph NA["Node on avenue A"]
+    AGA["Agent"]
+  end
+  subgraph NB["Node on avenue B"]
+    AGB["Agent"] -->|"pull by digest"| SREG[("Silo registry")]
+  end
+  AGA -->|"pull by digest,<br/>through the egress allowlist"| REG
+  SREG -->|"sync"| REG
+  REG -.->|"or an encrypted tar"| SREG
+```
 
 Each node picks how tools reach its agent:
 
@@ -101,3 +121,5 @@ The site list says which nodes exist. It is built in a repository of its own, wh
 The node's `.env` picks the runner, the registry avenue, the member token mode (`BIOCHEF_MEMBER_TOKEN`), and the REMS and archive addresses.
 
 Egress is limited to the coordinator, the registry (avenue A), LS Login, REMS and, for archived data, the archive's download service. There is no Sigstore, Docker Hub or refget access at run time.
+
+![Node deploy](diagrams/png/04-agent-deploy.png)

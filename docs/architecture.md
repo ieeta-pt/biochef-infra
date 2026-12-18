@@ -1,6 +1,6 @@
 # Architecture
 
-This doc covers the pieces of BioChef, who talks to whom, and how a federated run goes ([draw.io overview](diagrams/01-overview.drawio)). Where each piece runs is in [deploy.md](deploy.md), how people, keys and nodes are authenticated in [identity.md](identity.md), and a study's life in [studies.md](studies.md). The docs describe BioChef's first milestone.
+This doc covers the pieces of BioChef, who talks to whom, and how a federated run goes. Where each piece runs is in [deploy.md](deploy.md), how people, keys and nodes are authenticated in [identity.md](identity.md), and a study's life in [studies.md](studies.md). The docs describe BioChef's first milestone.
 
 ## Pieces
 
@@ -29,79 +29,15 @@ This doc covers the pieces of BioChef, who talks to whom, and how a federated ru
 
 ## Who talks to whom
 
-An arrow starts on the side that opens the connection, so no arrow enters a node. The editor never talks to an agent.
+An arrow starts on the side that opens the connection, so no arrow enters a node. The editor never talks to an agent ([draw.io](diagrams/01-overview.drawio)).
 
-```mermaid
-flowchart LR
-  subgraph EXT["External services"]
-    LS["LS Login"]
-    ARC[("Archive<br/>download service")]
-  end
-  subgraph UNIT["Central unit · make deploy"]
-    SR[("Studies registry<br/>studies, decisions, workflows")]
-    COORD["Coordinator<br/>jobs, tasks, results"]
-    REG[("Global registry<br/>tools, catalogue, site list")]
-    COORD -->|"study documents,<br/>decisions"| SR
-  end
-  GH["Site list repository<br/>a pull request per node"] -->|"signed list, after a merge"| REG
-  ED["Editor"] -->|"login, binding token,<br/>an access token per node and request"| LS
-  ED -->|"catalogue, tools, site list"| REG
-  ED -->|"drafts, join requests, versions,<br/>acceptances, workflows"| SR
-  ED -->|"job requests, results"| COORD
-  subgraph NODE["Node · make agent-deploy"]
-    REMS["REMS"]
-    subgraph PER["Node perimeter"]
-      DM["Data manager<br/>agent page"] --> AG["Agent + local policy"]
-      AG --> DATA[("Data")]
-      AG -.-> SREG[("Silo registry<br/>avenue B")]
-    end
-  end
-  AG -->|"mTLS: study documents, decisions,<br/>polls, tasks, results"| COORD
-  AG -->|"tools by digest, avenue A"| REG
-  AG -->|"Passport, with the member's token"| LS
-  AG -->|"applications, entitlements"| REMS
-  AG -.->|"files, with the member's token"| ARC
-```
+![Who talks to whom](diagrams/png/01-overview.png)
 
 ## A federated run
 
-A run follows these steps ([draw.io](diagrams/08-federated-run.drawio)). Steps 3 to 5 are in [studies.md](studies.md), and the checks in step 7 in [agent.md](agent.md#checks-on-every-task).
+A run follows these steps ([draw.io](diagrams/08-study-and-run.drawio), page A run). Steps 3 to 5 are in [studies.md](studies.md), and the checks in step 7 in [agent.md](agent.md#checks-on-every-task).
 
-```mermaid
-sequenceDiagram
-  actor R as Member
-  participant E as Editor
-  participant L as LS Login
-  participant G as Registry
-  participant S as Studies registry
-  participant C as Coordinator
-  participant A as Agent in the node
-  actor M as Data manager
-  E->>G: 1. site list and catalogue, signatures checked (no login)
-  R->>E: 2. log in (human step)
-  E->>L: login token, and the binding token for the member's keys
-  E->>S: 3. draft, join requests, version 1, acceptances (human steps)
-  A->>C: 4. poll (mTLS)
-  C->>S: the node's study documents
-  C-->>A: version, draft, join requests, acceptances
-  A->>A: check the draft's hash, each join request, each binding token
-  M->>A: approve the version, once every member checks out and REMS has decided (human step)
-  A->>C: signed decision
-  C->>S: signed decision
-  E->>S: 5. workflow by digest (human step)
-  M->>A: approve the workflow (human step)
-  A->>C: signed decision
-  C->>S: signed decision
-  E->>L: 6. an access token for each node that needs one (silent)
-  E->>C: per node, a signed request, the encrypted workflow and the sealed token (human step)
-  A->>C: 7. poll (mTLS)
-  C-->>A: task, with a lease
-  A->>A: checks, tools by digest, each step in its own container, no network
-  M->>A: 8. release the outputs (human step)
-  A->>C: partial, signed, encrypted to the result recipients
-  E->>C: 9. fetch the partials
-  E->>E: verify, decrypt with the result key, combine
-```
+![A federated run](diagrams/png/08-run.png)
 
 ## Terms
 

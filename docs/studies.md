@@ -4,6 +4,10 @@ This doc covers a study's life: proposing it, joining it, its versions and appro
 
 A study is a group of members who want to run workflows on data that several nodes hold. It has a goal, members (each one runs jobs or only receives results), nodes and their datasets, output rules, result recipients and an end date (`ends_at`). The studies registry keeps it, signed and unencrypted. It serves a study only to its members, named by the `issuer#sub` of their login, and to the coordinator, which passes it only to the study's nodes, named by their pinned certificate.
 
+The steps of a study, in order ([draw.io](diagrams/08-study-and-run.drawio), page A study):
+
+![A study](diagrams/png/08-study.png)
+
 ## Proposing and joining
 
 1. The proposer creates a draft and signs it. The study ID is the SHA-256 of the signed draft, so anyone with the draft can recompute it.
