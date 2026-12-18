@@ -1,4 +1,5 @@
-# What `make up` adds to central.yaml: local certificates and a mock LS Login. The
+# What `make up` adds to central.yaml: local certificates, a mock LS Login, and a
+# registry for the site list, which `make sitelist` signs with a local key. The
 # BioChef images come from images.yaml, never from a registry.
 
 # Often while a container starts, then twice a minute.
@@ -21,7 +22,8 @@ services:
     networks:
       # Inside Docker the names lead here too, so everyone sees the same addresses.
       public:
-        aliases: ["login.${BIOCHEF_DOMAIN}", "coordinator.${BIOCHEF_DOMAIN}", "${BIOCHEF_DOMAIN}"]
+        aliases: ["login.${BIOCHEF_DOMAIN}", "coordinator.${BIOCHEF_DOMAIN}", "sites.coordinator.${BIOCHEF_DOMAIN}",
+                  "studies.${BIOCHEF_DOMAIN}", "${BIOCHEF_DOMAIN}"]
       central:
         aliases: ["login.${BIOCHEF_DOMAIN}"]
 
@@ -34,6 +36,28 @@ services:
       SSL_CERT_FILE: /certs/ca.pem
     volumes:
       - ../../../.local/central/ca.pem:/certs/ca.pem:ro
+
+  studies-api:
+    pull_policy: never
+    environment:
+      SSL_CERT_FILE: /certs/ca.pem
+    volumes:
+      - ../../../.local/central/ca.pem:/certs/ca.pem:ro
+
+  studies-internal:
+    pull_policy: never
+
+  # Where the site list is published. In production, a registry the nodes and the
+  # editor can read too.
+  site-list:
+    image: registry:2.8.3@sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373
+    volumes:
+      - site-list:/var/lib/registry
+    networks: [central]
+    healthcheck:
+      <<: *health
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:5000/v2/"]
+    restart: unless-stopped
 
   # The image LS Login's own team publishes of its mock. People, visas and clients
   # are in config/login.
@@ -82,9 +106,16 @@ services:
       test: ["CMD-SHELL", "mysql -h 127.0.0.1 -u login -p$$MYSQL_PASSWORD -e 'select 1 from login.access_token limit 1'"]
     restart: unless-stopped
 
+secrets:
+  studies-statement-key:
+    file: ../../../.local/studies/key.pem
+  site-list-public-key:
+    file: ../../../.local/site-list/public.pem
+
 networks:
   login-db:
     internal: true
 
 volumes:
   login-db:
+  site-list:

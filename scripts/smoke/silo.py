@@ -10,6 +10,7 @@ import os
 import re
 import socket
 import sys
+import urllib.request
 from urllib.parse import urlsplit
 
 sys.path.insert(0, "/app")
@@ -20,7 +21,7 @@ import login  # noqa: E402
 
 with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
     import main  # noqa: E402
-from node import lslogin, requests  # noqa: E402
+from node import coordinator as node_coordinator, lslogin, requests  # noqa: E402
 
 SILO = os.environ["BIOCHEF_NODE_NAME"]
 TOOLS_FROM = os.environ["TOOLS_FROM"]
@@ -60,9 +61,26 @@ def through_egress(url):
 check("no way out but the egress proxy", direct("1.1.1.1") != "reached", "1.1.1.1 answers")
 seen = through_egress(os.environ["LS_LOGIN_ISSUER"] + "jwk")
 check("egress lets LS Login through", seen == 200, seen)
-for url in ("https://example.org/", os.environ["EDITOR_URL"] + "/", os.environ["COORDINATOR_URL"] + "/healthz"):
+for url in ("https://example.org/", os.environ["EDITOR_URL"] + "/", os.environ["COORDINATOR_URL"] + "/healthz",
+            os.environ["STUDIES_URL"] + "/healthz"):
     seen = through_egress(url)
     check(f"egress refuses {url}", seen == "refused by egress", seen)
+
+# The coordinator, as the agent will poll it: through egress, with the node's certificate.
+# It answers the agent's API there only. The agent is not told this address yet: see
+# scripts/relay.py.
+sites = node_coordinator.Client.from_settings()
+try:
+    seen = sites.call("GET", "/site-list")[0]
+except node_coordinator.CoordinatorError as error:
+    seen = str(error)
+check("the node reaches sites.coordinator. with its certificate", seen == 200, seen)
+try:
+    urllib.request.urlopen(os.environ["BIOCHEF_COORDINATOR_URL"] + "/api/agent/v1/site-list", timeout=20)
+    seen = "it answered"
+except OSError as error:
+    seen = str(getattr(error, "reason", error))
+check("and not without it", "CERTIFICATE_REQUIRED" in seen, seen)
 
 # The tools, from where this silo gets them, with the signed catalogue.
 seen = through_egress("https://registry.biochef.app/v2/")
@@ -73,19 +91,20 @@ else:
     check("registry.biochef.app is the registry inside the silo",
           socket.gethostbyname("registry.biochef.app").startswith(("10.", "172.", "192.168.")))
 
+# Each silo's reads are in a file of the same name, so one workflow takes either.
 dataset = f"{SILO}-reads"
-reads = os.path.join(os.environ["BIOCHEF_LOCAL_ROOT"], "reads", f"{dataset}.fastq")
+reads = os.path.join(os.environ["BIOCHEF_LOCAL_ROOT"], "reads", "reads.fastq")
 with open(reads) as lines:
     expected = sum(1 for _ in lines) // 4
 workflow = {"nodes": [
     {"id": "count", "type": "workflowNode", "data": {"repo": "biochef-plugins-gto.fastq.info", "paramValues": {}}},
-    {"id": dataset, "type": "inputWorkflowNode"},
+    {"id": "reads", "type": "inputWorkflowNode"},
     {"id": "stats", "type": "outputWorkflowNode"}], "edges": [
-    {"source": dataset, "sourceHandle": "out", "target": "count", "targetHandle": "in"},
+    {"source": "reads", "sourceHandle": "out", "target": "count", "targetHandle": "in"},
     {"source": "count", "sourceHandle": "out", "target": "stats"}]}
 
 try:
-    ran = main.perform_run(json.dumps(workflow), [("localpath", f"{dataset}-out", f"reads/{dataset}.fastq")])
+    ran = main.perform_run(json.dumps(workflow), [("localpath", "reads-out", "reads/reads.fastq")])
     seen = base64.b64decode(ran["count"]["out"]).decode()
 except Exception as error:  # noqa: BLE001
     seen = getattr(error, "detail", None) or repr(error)

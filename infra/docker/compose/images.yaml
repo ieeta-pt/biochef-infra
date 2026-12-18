@@ -21,9 +21,15 @@ services:
       context: ../../../biochef-agent
       dockerfile: infra/docker/dockerfile/agent.Dockerfile
 
-  # hub.py, which fills a silo's registry.
+  # hub.py, which fills a silo's registry and signs the site list.
   hub:
     image: biochef-hub:make-up
     build:
       context: ../../../biochef-hub
       dockerfile: infra/docker/dockerfile/hub.Dockerfile
+
+  studies:
+    image: biochef-studies:make-up
+    build:
+      context: ../../../biochef-hub
+      dockerfile: infra/docker/dockerfile/studies.Dockerfile

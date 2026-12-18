@@ -16,11 +16,12 @@
 }
 
 # The editor: static files, and tools that run in the browser as WebAssembly.
-# COOP and COEP give them shared memory (crossOriginIsolated).
+# COOP and COEP give them shared memory (crossOriginIsolated). It calls the studies
+# registry, the coordinator and LS Login.
 {$BIOCHEF_DOMAIN}:{$HTTPS_PORT} {
 	import site
 	header {
-		Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' blob: data: https://registry.biochef.app; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' blob: data: https://registry.biochef.app https://studies.{$BIOCHEF_DOMAIN}{$ORIGIN_PORT} https://coordinator.{$BIOCHEF_DOMAIN}{$ORIGIN_PORT} {$LS_LOGIN_ORIGIN}; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
 		Cross-Origin-Opener-Policy same-origin
 		Cross-Origin-Embedder-Policy require-corp
 	}
@@ -33,6 +34,31 @@ coordinator.{$BIOCHEF_DOMAIN}:{$HTTPS_PORT} {
 	# The API for agents is not for this name.
 	respond /api/agent/* 404
 	reverse_proxy coordinator:8000
+}
+
+# The coordinator's API for agents. A node shows its certificate, and the coordinator
+# is told which one: the site list says whose it is. What a client sends under that
+# header is replaced.
+sites.coordinator.{$BIOCHEF_DOMAIN}:{$HTTPS_PORT} {
+	import site
+	tls {
+		client_auth {
+			mode require
+		}
+	}
+	handle /api/agent/* {
+		reverse_proxy coordinator:8000 {
+			header_up BioChef-Node-Certificate "sha256:{http.request.tls.client.fingerprint}"
+		}
+	}
+	respond 404
+}
+
+# The studies registry's API for members, who send their LS Login ID token. The
+# coordinator's API is not for this name, nor for any other.
+studies.{$BIOCHEF_DOMAIN}:{$HTTPS_PORT} {
+	import site
+	reverse_proxy studies-api:8080
 }
 
 # What an environment adds: for `make up`, the mock LS Login.

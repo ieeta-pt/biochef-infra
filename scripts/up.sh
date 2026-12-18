@@ -15,6 +15,8 @@ for unit in central silo-a silo-b; do
   echo "Starting $unit"
   scripts/compose.sh "$unit" up --detach --wait --quiet-pull --remove-orphans
 done
+echo "Signing the site list"
+scripts/sitelist.sh
 
 scripts/compose.sh silo-a env bash -c 'cat <<END
 
@@ -22,5 +24,5 @@ scripts/compose.sh silo-a env bash -c 'cat <<END
   Silo A, data manager    $SILO_A_DOOR_URL   log in as Manager A
   Silo B, data manager    $SILO_B_DOOR_URL   log in as Manager B
 
-  make smoke checks it all. make down stops it.
+  make smoke checks it all. make demo runs a study. make down stops it.
 END'

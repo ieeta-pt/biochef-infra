@@ -16,12 +16,17 @@ x-health: &health
 services:
   agent-init:
     pull_policy: never
+    environment: &outbox
+      # Until the coordinator passes studies on (see scripts/relay.py), the agent
+      # does not poll it, and writes each result to this folder instead.
+      BIOCHEF_COORDINATOR_OUTBOX_DIR: /data/outbox
 
   agent:
     pull_policy: never
     labels: &configured
       biochef.config: ${CONFIG_HASH:?}
     environment:
+      <<: *outbox
       HTTPS_PROXY: http://egress.silo:3128
       # Read next to the system's certificates, not in their place.
       SSL_CERT_FILE: /certs/ca.pem
@@ -106,7 +111,7 @@ services:
 configs:
   egress-allowlist:
     content: |
-      acl allowed_names dstdomain login.${BIOCHEF_DOMAIN:?} ${EGRESS_REGISTRY?}
+      acl allowed_names dstdomain login.${BIOCHEF_DOMAIN:?} sites.coordinator.${BIOCHEF_DOMAIN} ${EGRESS_REGISTRY?}
       acl allowed_ports port 443 ${HTTPS_PORT:?}
   data-managers:
     content: |
