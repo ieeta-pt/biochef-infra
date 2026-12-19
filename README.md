@@ -35,13 +35,13 @@ git submodule update --remote
 
 `make up` starts BioChef on this machine: the central services (the editor, the coordinator and the studies registry), a mock LS Login, and two silos that stand for two nodes.
 
-**It needs** Docker 27 or later with Compose 2.30 or later, `make`, [mkcert](https://github.com/FiloSottile/mkcert#installation), `openssl`, `jq` and `curl`. The first run takes several minutes and about 8 GB of disk.
+**It needs** Docker 27 or later with Compose 2.30 or later, `make`, [mkcert](https://github.com/FiloSottile/mkcert#installation), `openssl`, `jq` and `curl`. `make test` also needs [uv](https://docs.astral.sh/uv/getting-started/installation/). The first run takes several minutes and about 8 GB of disk.
 
 ```sh
 git submodule update --init
 make up
 make smoke
-make demo
+make test
 ```
 
 | Address | What it is | Log in as |
@@ -59,7 +59,9 @@ The mock LS Login shows a list of people and asks for no password. Ana has acces
 |---|---|
 | `make up` | Builds and starts everything. Run it again after a `git pull` or a change: only what changed restarts |
 | `make smoke` | Checks that it works and that the silos are closed |
-| `make demo` | Runs a study on both silos, from its proposal to its results, and waits while each data manager approves on their page. `make demo AUTO=1` approves for them |
+| `make test` | Runs the whole flow, from login to result, with nobody clicking |
+| `make demo` | Runs it on both silos, and waits while you approve and release on each data manager's page |
+| `make tre TRE_DIR=…`, `make tre-off` | Connects a TRE that runs on this machine as one more node, and disconnects it |
 | `make sitelist` | Signs the site list again from the silos' files, with a local key. `make up` does it too |
 | `make down` | Stops it. Keys, databases and registries stay |
 | `make reset` | Stops it and deletes them, after asking |
@@ -67,9 +69,25 @@ The mock LS Login shows a list of people and asks for no password. Ana has acces
 | `make logs S=silo-a`, `make ps` | Logs and states |
 | `make tools` | Downloads the signed tools again for silo B |
 
-Until the editor has studies and jobs, the researchers of `make demo` are [scripts/researcher.py](scripts/researcher.py), which calls the studies registry as the editor will. Until the coordinator passes studies on, [scripts/relay.py](scripts/relay.py) does it between the registry and the silos.
+Until the editor has login, studies and jobs, the researchers of `make test` and `make demo` are [scripts/researcher.py](scripts/researcher.py), which logs in with the editor's client and calls the studies registry and the coordinator as the editor will.
 
 The settings are in `env/`, one file for each part, made from the `.env.example` files next to them with random secrets. If something else uses port 443, set `HTTPS_PORT` in `env/local.env`.
+
+### What `make test` does
+
+[tests/test_flow.py](tests/test_flow.py) goes through the real services and, for the data managers, through each node's own login and page:
+
+1. Ana and Bruno log in, with new keys. Ana proposes a study, Bruno joins, both accept it, and Ana adds a workflow.
+2. The study reaches each node through the coordinator. Its data manager approves the study and the workflow, and the approvals come back signed by the node.
+3. Bruno, who has no access to the data, sends a job, and every node refuses it.
+4. Ana's job runs inside each node. Nothing leaves before the data manager releases it. Then she opens the result, which only her key opens, and it matches the data.
+5. A job sent while a node is offline waits for it. A result released while the coordinator is down arrives once it is back.
+
+Every run makes a new study, so it can run again at any time. Silo A gets the tool from the public registry and silo B from its own. `make test T='-k two-silos'` runs one setup only.
+
+### Connect a TRE
+
+`make tre TRE_DIR=…` adds a TRE that runs on this machine, with its own login, data access committee and data. Its agent polls the coordinator as the silos' do, it goes on the site list, and `make test` runs the same flow on it. [scripts/tre.sh](scripts/tre.sh) says what its folder has to have.
 
 ### How a silo is closed
 

@@ -31,9 +31,10 @@ def login_nonce():
     return "biochef.login." + _base64url(secrets.token_bytes(32))
 
 
-def tokens(person, nonce=None, scope=SCOPE):
+def tokens(person, nonce=None, scope=SCOPE, issuer=None):
     """The person's ID and access tokens. `person` is the sub: ana@example.org."""
-    issuer, client = os.environ["LS_LOGIN_ISSUER"], os.environ["BIOCHEF_EDITOR_CLIENT_ID"]
+    issuer = issuer or os.environ["LS_LOGIN_ISSUER"]
+    client = os.environ["BIOCHEF_EDITOR_CLIENT_ID"]
     redirect = os.environ["EDITOR_URL"] + "/"
     browser = urllib.request.build_opener(
         urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()), _Stop)

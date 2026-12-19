@@ -38,6 +38,24 @@ check "another page may not" "" "$(cors https://example.org)"
 check "the editor's page may call it, the coordinator and LS Login" yes \
   "$(grep -i '^content-security-policy:' "$work/headers" | grep -F "$STUDIES_URL $COORDINATOR_URL $LOGIN_URL;" >/dev/null && echo yes || echo no)"
 
+# The registry's API for the coordinator, asked from the coordinator's own container, with
+# its certificate and without it.
+internal() { # internal <yes|no>
+  scripts/compose.sh central exec -T -e SHOWS="$1" coordinator python - <<'END'
+import os, ssl, urllib.request
+trust = ssl.create_default_context(cafile="/run/secrets/studies-internal-cert")
+if os.environ["SHOWS"] == "yes":
+    trust.load_cert_chain("/run/secrets/coordinator-cert", "/run/secrets/coordinator-key")
+try:
+    url = "https://studies-internal:8081/internal/v1/nodes/silo-a/pending"
+    print(urllib.request.urlopen(url, context=trust, timeout=10).status)
+except OSError:
+    print("refused")
+END
+}
+check "the studies registry's API for the coordinator takes its certificate" 200 "$(internal yes)"
+check "and refuses a caller without it" refused "$(internal no)"
+
 ours() { docker ps --filter "label=com.docker.compose.project=$1" --format '{{.Ports}}'; }
 port() { (. "env/$1.env"; echo "$DOOR_PORT"); }
 published=$( (ours biochef; ours biochef-silo-a; ours biochef-silo-b) | grep -oE '[^ ,]+->' | sort -u | tr -d '\n')
@@ -88,8 +106,7 @@ for silo in silo-a silo-b; do
   check "the other silo's does not" 403 "$(enter "$door" "$other@example.org")"
   check "nor does a researcher" 403 "$(enter "$door" ana@example.org)"
   tar -c -C scripts login.py smoke | scripts/compose.sh $silo exec -T \
-    -e TOOLS_FROM -e LS_LOGIN_ISSUER -e EDITOR_URL -e COORDINATOR_URL -e STUDIES_URL \
-    -e BIOCHEF_COORDINATOR_URL="$SITES_URL" agent \
+    -e TOOLS_FROM -e LS_LOGIN_ISSUER -e EDITOR_URL -e COORDINATOR_URL -e STUDIES_URL agent \
     sh -c 'mkdir -p /tmp/scripts && tar -x -C /tmp/scripts && PYTHONPATH=/tmp/scripts python /tmp/scripts/smoke/silo.py' || failed=1
 done
 

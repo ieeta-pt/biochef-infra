@@ -4,10 +4,12 @@
 #   public    what the internet is in production: only Caddy is on it, and the
 #             silos' egress proxies reach it from there
 #   central   the services behind Caddy
+#   studies   the coordinator and the studies registry's API for it, and nothing else
 #   ...-db    one per database, with no way out
 #
 # The studies registry has two APIs: one for members, which Caddy serves at
-# studies., and one for the coordinator, on `central` only.
+# studies., and one for the coordinator. Those two know each other by their
+# certificates, over mutual TLS.
 name: biochef
 
 # Often while a container starts, then twice a minute.
@@ -50,11 +52,20 @@ services:
     image: biochef-coordinator:make-up
     environment:
       COORDINATOR_DATABASE_URL: postgresql+psycopg://coordinator:${COORDINATOR_DB_PASSWORD:?}@coordinator-db:5432/coordinator
-      COORDINATOR_OIDC_ISSUERS: '["${LS_LOGIN_ISSUER:?}"]'
+      COORDINATOR_OIDC_ISSUERS: ${LS_LOGIN_ISSUERS:?}
       COORDINATOR_OIDC_AUDIENCE: ${BIOCHEF_EDITOR_CLIENT_ID:?}
-    networks: [central, coordinator-db]
+      COORDINATOR_CORS_ORIGINS: '["${EDITOR_URL:?}"]'
+      COORDINATOR_STUDIES_URL: https://studies-internal:8081
+      COORDINATOR_STUDIES_CLIENT_CERT_FILE: /run/secrets/coordinator-cert
+      COORDINATOR_STUDIES_CLIENT_KEY_FILE: /run/secrets/coordinator-key
+      COORDINATOR_STUDIES_CA_FILE: /run/secrets/studies-internal-cert
+      COORDINATOR_SITE_LIST_REGISTRY: ${SITE_LIST_REGISTRY:?}
+      COORDINATOR_SITE_LIST_PUBLIC_KEY_FILE: /run/secrets/site-list-public-key
+    secrets: [coordinator-cert, coordinator-key, studies-internal-cert, site-list-public-key]
+    networks: [central, studies, coordinator-db]
     depends_on:
       coordinator-db: {condition: service_healthy}
+      studies-internal: {condition: service_healthy}
     healthcheck:
       <<: *health
       test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/healthz', timeout=4)"]
@@ -80,9 +91,9 @@ services:
       <<: &studies-db
         STUDIES_DATABASE_URL: postgresql+psycopg://studies@studies-db:5432/studies
         STUDIES_DATABASE_PASSWORD_FILE: /run/secrets/studies-db-password
-      STUDIES_OIDC_ISSUERS: '["${LS_LOGIN_ISSUER}"]'
+      STUDIES_OIDC_ISSUERS: ${LS_LOGIN_ISSUERS}
       STUDIES_OIDC_AUDIENCE: ${BIOCHEF_EDITOR_CLIENT_ID}
-      STUDIES_EDITOR_ORIGINS: '["${EDITOR_URL:?}"]'
+      STUDIES_EDITOR_ORIGINS: '["${EDITOR_URL}"]'
     secrets: [studies-db-password]
     networks: [central, studies-db]
     depends_on:
@@ -95,12 +106,15 @@ services:
     command: ["internal"]
     environment:
       <<: *studies-db
-      STUDIES_COORDINATOR_TOKEN_FILE: /run/secrets/studies-coordinator-token
+      STUDIES_INTERNAL_CERT_FILE: /run/secrets/studies-internal-cert
+      STUDIES_INTERNAL_KEY_FILE: /run/secrets/studies-internal-key
+      STUDIES_COORDINATOR_CERT_FILE: /run/secrets/coordinator-cert
       STUDIES_STATEMENT_KEY_FILE: /run/secrets/studies-statement-key
-      STUDIES_SITE_LIST_REGISTRY: ${SITE_LIST_REGISTRY:?}
+      STUDIES_SITE_LIST_REGISTRY: ${SITE_LIST_REGISTRY}
       STUDIES_SITE_LIST_PUBLIC_KEY_FILE: /run/secrets/site-list-public-key
-    secrets: [studies-db-password, studies-coordinator-token, studies-statement-key, site-list-public-key]
-    networks: [central, studies-db]
+    secrets: [studies-db-password, studies-internal-cert, studies-internal-key, coordinator-cert,
+              studies-statement-key, site-list-public-key]
+    networks: [studies, studies-db]
     depends_on:
       studies-db: {condition: service_healthy}
     restart: unless-stopped
@@ -119,19 +133,21 @@ services:
       test: ["CMD", "pg_isready", "-U", "studies"]
     restart: unless-stopped
 
-# Two more are files, which each environment names: studies-statement-key, the
-# registry's Ed25519 key, and site-list-public-key (local-central.yaml for `make up`).
+# The others are files, which each environment names (local-central.yaml for `make up`):
+#   coordinator-cert, -key        the coordinator's client certificate for the registry
+#   studies-internal-cert, -key   the registry's, which the coordinator checks
+#   studies-statement-key         the registry's Ed25519 key
+#   site-list-public-key          who signs the site list
 secrets:
   studies-db-password:
     environment: STUDIES_DB_PASSWORD
-  # The coordinator sends it to the studies registry's internal API.
-  studies-coordinator-token:
-    environment: STUDIES_COORDINATOR_TOKEN
 
 networks:
   public:
     name: biochef-public
   central:
+  # Not internal: both read the site list from its registry.
+  studies:
   coordinator-db:
     internal: true
   studies-db:

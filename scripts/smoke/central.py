@@ -2,7 +2,6 @@
 registry's logins, and that no container behind Caddy or in a silo answers. Runs on the
 `public` network, where the silos' egress proxies are."""
 
-import contextlib
 import json
 import os
 import socket
@@ -27,25 +26,27 @@ def check(name, right, seen=""):
 
 
 def sites(token=None):
+    """The coordinator's status for this call, and what it says of each node."""
     request = urllib.request.Request(
         os.environ["COORDINATOR_URL"] + "/api/v1/sites",
         headers={"Authorization": f"Bearer {token}"} if token else {})
     try:
         with urllib.request.urlopen(request, timeout=20) as response:
-            json.load(response)
-            return response.status
+            return response.status, {site["node"]: site["status"] for site in json.load(response)}
     except urllib.error.HTTPError as error:
-        return error.code
+        return error.code, {}
 
 
 ana = login.tokens("ana@example.org")
-seen = sites(ana["id_token"])
+seen, nodes = sites(ana["id_token"])
 check("the coordinator takes Ana's ID token from the editor's login", seen == 200, seen)
-seen = sites()
+for silo in ("silo-a", "silo-b"):
+    check(f"and has heard from {silo}", nodes.get(silo) == "online", nodes)
+seen, _ = sites()
 check("and refuses a call without one", seen == 401, seen)
-seen = sites(ana["access_token"])
+seen, _ = sites(ana["access_token"])
 check("and her access token", seen == 401, seen)
-seen = sites(login.tokens("ana@example.org", nonce="another-nonce")["id_token"])
+seen, _ = sites(login.tokens("ana@example.org", nonce="another-nonce")["id_token"])
 check("and an ID token from another login", seen == 401, seen)
 
 
@@ -72,9 +73,7 @@ for token, what in ((None, "a call without one"), (ana["access_token"], "her acc
     check(f"and refuses {what}", seen == 401, seen)
 
 # A draft by Bruno: only drafts open to joining are shown to others, and never the study.
-bruno = researcher.Person("bruno")
-with open(os.devnull, "w") as quiet, contextlib.redirect_stdout(quiet):
-    bruno.new_keys()
+bruno = researcher.Person("bruno").new_keys()
 draft = bruno.signed({"schema": "biochef.study-draft.v1", "goal": "make smoke",
                       "nodes": [{"node": "silo-a", "datasets": ["silo-a-reads"]}],
                       "proposer": bruno.keys(), "created_at": researcher.at()})

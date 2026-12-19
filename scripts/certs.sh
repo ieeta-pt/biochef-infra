@@ -7,7 +7,9 @@
 #   silo-ca/   the silos' own CA, for a registry inside a silo. This machine does
 #              not trust it: it signs a name that is also a real one
 #   login/     the mock LS Login's signing key
-#   studies/   the key the studies registry signs its statements with
+#   coordinator/  the certificate the studies registry knows the coordinator by
+#   studies/   the registry's own certificate for the coordinator, and the key it signs
+#              its statements with
 #   site-list/ the key `make sitelist` signs the site list with
 #              (each with its public half, public.pem)
 set -euo pipefail
@@ -16,7 +18,7 @@ cd "$(dirname "$0")/.."
 
 # Containers run as users this machine does not know, so the files are readable.
 # The folder is not: nobody else on this machine gets in.
-mkdir -p .local/{central,login,silo-a,silo-b,silo-ca,tools,studies,site-list}
+mkdir -p .local/{central,login,silo-a,silo-b,silo-ca,tools,coordinator,studies,site-list}
 chmod 700 .local
 
 if [ ! -e .local/trusted ]; then
@@ -74,7 +76,8 @@ for silo in silo-a silo-b; do
   certificate ".local/$silo/registry" "$PWD/.local/silo-ca/rootCA.pem" registry.biochef.app
   cat "$root" .local/silo-ca/rootCA.pem > ".local/$silo/ca.pem"
 done
-cp "$root" .local/central/ca.pem
+# With the CA of a TRE that `make tre` connected, whose LS Login is asked for its keys.
+cat "$root" .local/tre/ca.pem 2>/dev/null > .local/central/ca.pem || true
 chmod 644 .local/central/ca.pem
 
 if [ ! -s .local/login/login.jwks ]; then
@@ -83,6 +86,19 @@ if [ ! -s .local/login/login.jwks ]; then
     java /config/NewKey.java > .local/login/login.jwks
   echo "Made the mock LS Login's signing key"
 fi
+
+# The coordinator and the studies registry trust each other's certificate and no other,
+# so each signs itself.
+pinned() { # pinned <path without extension> <name> <clientAuth|serverAuth>
+  ! openssl x509 -checkend 2592000 -noout -in "$1.pem" >/dev/null 2>&1 || return 0
+  openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 365 \
+    -subj "/CN=$2" -addext "subjectAltName=DNS:$2" -addext "basicConstraints=critical,CA:FALSE" \
+    -addext "extendedKeyUsage=$3" -keyout "$1.key" -out "$1.pem" 2>/dev/null
+  chmod 644 "$1.key"
+  echo "Made the certificate of $2"
+}
+pinned .local/coordinator/client coordinator clientAuth
+pinned .local/studies/internal studies-internal serverAuth
 
 # Ed25519, as production's. Made once: a list or statement signed before stays valid.
 for signer in studies site-list; do

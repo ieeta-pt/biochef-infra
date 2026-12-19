@@ -1,24 +1,24 @@
-"""Two researchers, Ana and Bruno, doing headless what the editor will do in `make up`.
+"""A researcher, doing headless what the editor will do once it logs people in and has
+studies and jobs (biochef-app#170 to #172). `make demo` and `make test` use it.
 
-It stands in for the editor until the editor logs people in and has studies and jobs.
-It talks to the studies registry at studies., as the editor will, with each person's
-LS Login ID token. Job requests and their results go through folders that
-scripts/relay.py hands to the silos and takes back, until the coordinator passes
-them on.
+It logs in at LS Login as the editor's client, makes the person's keys, and calls the
+studies registry at studies. and the coordinator at coordinator., as the editor will.
 
-    researcher.py login ana|bruno             new keys, and an ID token that binds them
-    researcher.py study                       Ana proposes a study on both silos, Bruno
-                                              joins, both accept version 1, Ana adds the
-                                              workflow
-    researcher.py show ana|bruno [--approved] the study, each node's decision checked
-                                              against the site list. --approved: exit 1
-                                              unless every node approved everything
-    researcher.py request ana|bruno SILO      a signed job request for one silo
-    researcher.py open ana|bruno SILO ID      check the node's signature on a result,
-                                              and decrypt it
+    researcher.py login ana|bruno        new keys, and an ID token that binds them
+    researcher.py study                  Ana proposes a study on both silos, Bruno joins,
+                                         both accept version 1, Ana adds the workflow
+    researcher.py show ana|bruno [--approved]
+                                         the study, each node's decision checked against the
+                                         site list. --approved: exit 1 unless every node
+                                         approved everything
+    researcher.py submit ana|bruno       one job, with a request for each silo. Prints its id
+    researcher.py job ana|bruno JOB [STATE...]
+                                         each node's state. With states: exit 1 unless every
+                                         node is in one of them
+    researcher.py open ana|bruno JOB     check each node's signature on its result, decrypt it
 
-scripts/demo.sh runs it in a container on the public network, as the editor would be
-outside. /work keeps the people's keys, the study, the requests and the results.
+scripts/demo.sh runs these in a container on the public network, as the editor would be
+outside. /work keeps the people's keys and the study.
 """
 
 import base64
@@ -26,9 +26,9 @@ import hashlib
 import io
 import json
 import os
+import secrets
 import sys
 import tarfile
-import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -43,20 +43,23 @@ from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
 import login
 
 WORK = Path(os.environ.get("RESEARCHER_HOME", "/work"))
-SITE_LIST = Path("/site-list")
-STATEMENT_KEY = Path("/studies-public.pem")
-API = os.environ["STUDIES_URL"] + "/api/v1"
-PEOPLE = {"ana": ("m-01", "ana@example.org"), "bruno": ("m-02", "bruno@example.org")}
+SITE_LIST = Path(os.environ.get("SITE_LIST_DIR", "/site-list"))
 SILOS = ("silo-a", "silo-b")
-GOAL = "Read statistics of the synthetic reads of both silos"
-# Each silo has its reads in reads.fastq, which the input node is named after.
-WORKFLOW = {"nodes": [
-    {"id": "count", "type": "workflowNode",
-     "data": {"repo": "biochef-plugins-gto.fastq.info", "paramValues": {}}},
-    {"id": "reads", "type": "inputWorkflowNode"},
-    {"id": "stats", "type": "outputWorkflowNode"}], "edges": [
-    {"source": "reads", "sourceHandle": "out", "target": "count", "targetHandle": "in"},
-    {"source": "count", "sourceHandle": "out", "target": "stats"}]}
+PEOPLE = {"ana": "ana@example.org", "bruno": "bruno@example.org"}
+
+
+def workflow(tool, reads):
+    """Count the reads of one file. `reads` names the input node after that file."""
+    return {"nodes": [
+        {"id": "count", "type": "workflowNode", "data": {"repo": tool, "paramValues": {}}},
+        {"id": reads, "type": "inputWorkflowNode"},
+        {"id": "stats", "type": "outputWorkflowNode"}], "edges": [
+        {"source": reads, "sourceHandle": "out", "target": "count", "targetHandle": "in"},
+        {"source": "count", "sourceHandle": "out", "target": "stats"}]}
+
+
+# Both silos have their reads in reads.fastq, so one workflow takes either.
+SILO_WORKFLOW = workflow("biochef-plugins-gto.fastq.info", "reads")
 # What the step writes: its id and its output, with no suffix.
 OUTPUT_TYPE = "count-out"
 
@@ -92,7 +95,7 @@ def site_list():
     key.verify(unb64url(signature), raw)
     document = json.loads(raw)
     if document["expires_at"] <= at():
-        sys.exit("the site list has expired: run make sitelist")
+        raise RuntimeError("the site list has expired: run make sitelist")
     return {node["node"]: node for node in document["nodes"]}
 
 
@@ -106,12 +109,23 @@ def node_signed(node, document, signature):
         return False
 
 
+class Refused(RuntimeError):
+    """A service's refusal, with its status."""
+
+    def __init__(self, who, method, url, answer):
+        super().__init__(f"{who}: {method} {url}: {answer.status_code} {answer.text[:400]}")
+        self.status = answer.status_code
+
+
 class Person:
-    def __init__(self, name):
-        self.name = name
-        self.member, self.sub = PEOPLE[name]
-        self.dir = WORK / "people" / name
-        self._id_token = None
+    """One person in the editor. `issuer` is the LS Login they use, the default one if None."""
+
+    def __init__(self, name, *, sub=None, issuer=None, home=None):
+        self.name, self.sub, self.issuer = name, sub or PEOPLE[name], issuer
+        self.dir = Path(home or WORK / "people") / name
+
+    def tokens(self, nonce=None):
+        return login.tokens(self.sub, nonce=nonce, issuer=self.issuer)
 
     def new_keys(self):
         """What the editor makes in the browser at the first login, and keeps there."""
@@ -122,14 +136,13 @@ class Person:
             serialization.NoEncryption()))
         (self.dir / "result.key").write_text(str(pyrage.x25519.Identity.generate()))
         self.load()
-        # A login whose nonce is the hash of both keys: this ID token binds them to her.
-        binding = login.tokens(self.sub, nonce=self.keys_hash())["id_token"]
-        (self.dir / "binding.jwt").write_text(binding)
-        print(f"{self.name}: new keys, bound to {self.sub} by an ID token")
+        # A login whose nonce is the hash of both keys: this ID token binds them to the person.
+        (self.dir / "binding.jwt").write_text(self.tokens(nonce=self.keys_hash())["id_token"])
+        return self
 
     def load(self):
         if not (self.dir / "signing.pem").exists():
-            sys.exit(f"{self.name} has no keys: researcher.py login {self.name}")
+            raise RuntimeError(f"{self.name} has no keys: researcher.py login {self.name}")
         self.key = serialization.load_pem_private_key(
             (self.dir / "signing.pem").read_bytes(), password=None)
         self.identity = pyrage.x25519.Identity.from_str(
@@ -157,176 +170,188 @@ class Person:
     def signed(self, document):
         return {**document, "signature": self.signature(document)}
 
-    def call(self, method, path, body=None):
-        if self._id_token is None:
-            self._id_token = login.tokens(self.sub)["id_token"]
-        answer = requests.request(method, API + path, json=body, timeout=30,
-                                  headers={"Authorization": f"Bearer {self._id_token}"})
+    def call(self, service, method, path, body=None):
+        """The studies registry's or the coordinator's answer, with a fresh login's ID token."""
+        url = os.environ[f"{service.upper()}_URL"] + "/api/v1" + path
+        answer = requests.request(
+            method, url, json=body, timeout=30,
+            headers={"Authorization": f"Bearer {self.tokens()['id_token']}"})
         if answer.status_code >= 300:
-            sys.exit(f"{self.name}: {method} {path}: {answer.status_code} {answer.text[:400]}")
+            raise Refused(self.name, method, url, answer)
         return answer.json() if answer.content else None
+
+
+def propose(proposer, joiners, names, flow, *, goal):
+    """A study from its draft to its workflow, on the nodes in `names`, with every dataset
+    the site list gives them. Every member accepts version 1."""
+    nodes = site_list()
+    datasets = {name: [entry["id"] for entry in nodes[name]["datasets"]] for name in names}
+    draft = proposer.signed({
+        "schema": "biochef.study-draft.v1", "goal": goal,
+        "nodes": [{"node": name, "datasets": datasets[name]} for name in names],
+        "proposer": proposer.keys(), "created_at": at()})
+    study_id = proposer.call("studies", "POST", "/studies", draft)["study_id"]
+    path = f"/studies/{study_id}"
+    for person in joiners:
+        join = person.signed({"schema": "biochef.join-request.v1", "study_id": study_id,
+                              "role": "runs_jobs", **person.keys(), "at": at()})
+        digest = person.call("studies", "POST", f"{path}/join-requests", join)["digest"]
+        proposer.call("studies", "POST", f"{path}/join-requests/{digest}/accept")
+    proposer.call("studies", "POST", f"{path}/joining", {"open": False})
+
+    members = {person.name: f"m-{number:02}" for number, person in
+               enumerate([proposer, *joiners], 1)}
+    version = proposer.signed({
+        "study_id": study_id, "version": 1, "previous_digest": None, "goal": goal,
+        "members": [{"member": members[person.name], **person.keys()}
+                    for person in (proposer, *joiners)],
+        "nodes": [{"node": name, "encryption_key": sha256(nodes[name]["encryption_key"].encode()),
+                   "datasets": datasets[name]} for name in names],
+        "output_rules": {"aggregates_only": False, "min_count": 1, "types": [OUTPUT_TYPE],
+                         "max_bytes": 1048576},
+        "result_recipients": "submitter", "ends_at": at(90 * 86400),
+        "proposer": members[proposer.name]})
+    digest = proposer.call("studies", "POST", f"{path}/versions", version)["digest"]
+    for person in (proposer, *joiners):
+        # No token: a node gets one with each job request instead.
+        acceptance = person.signed({
+            "study_id": study_id, "version": 1, "digest": digest, "member": members[person.name],
+            "sealed_tokens": {}, "licenses": {}, "at": at()})
+        person.call("studies", "POST", f"{path}/versions/1/acceptances",
+                    {"acceptance": acceptance, "sealed_tokens": {}})
+    added = proposer.call("studies", "POST", f"{path}/workflows",
+                          {"study_version": 1, "workflow": flow})["digest"]
+    return {"study_id": study_id, "version": 1, "digest": digest, "members": members,
+            "datasets": datasets, "workflow": flow, "workflow_digest": added}
+
+
+def standing(person, study):
+    """(what, node, state, signed by that node) for the version and the workflow, as the
+    studies registry shows them."""
+    nodes = site_list()
+    view = person.call("studies", "GET", f"/studies/{study['study_id']}")
+    rows = []
+    for what, entries in (("version", view["versions"]), ("workflow", view["workflows"])):
+        for entry in entries:
+            for at_node in entry["nodes"]:
+                node = nodes.get(at_node["node"])
+                good = node is not None and bool(at_node["decisions"]) and all(
+                    node_signed(node, d["decision"], d["signature"])
+                    and d["decision"].get("node") == at_node["node"]
+                    and d["decision"].get("subject_hash") == entry["digest"]
+                    and (what == "version" or d["decision"].get("study_digest") == study["digest"])
+                    for d in at_node["decisions"])
+                rows.append((what, at_node["node"], at_node["state"], good))
+    return rows
+
+
+def approved(person, study):
+    rows = standing(person, study)
+    return {what for what, *_ in rows} == {"version", "workflow"} and all(
+        state == "approved" and good for _, _, state, good in rows)
+
+
+def submit(person, study, names=None):
+    """One job: a request signed for each node, its payload and the person's access token
+    sealed to that node only. The coordinator's answer."""
+    nodes = site_list()
+    request_id = f"{person.name}-{secrets.token_hex(8)}"
+    plain = json.dumps({"workflow": study["workflow"]}).encode()
+    tasks = []
+    for name in names or study["datasets"]:
+        recipient = nodes[name]["encryption_key"]
+        token = sealed(person.tokens()["access_token"].encode(), recipient)
+        job = {"request_id": request_id, "study_id": study["study_id"],
+               "study_version": study["version"], "study_digest": study["digest"],
+               "workflow_digest": study["workflow_digest"],
+               "member": study["members"][person.name], "node": name,
+               "datasets": study["datasets"][name], "not_after": at(3600),
+               "payload_digest": sha256(plain),
+               "token_digest": sha256(base64.b64decode(token["ciphertext"]))}
+        tasks.append({"job_request": job, "signature": person.signature(job),
+                      "payload": sealed(plain, recipient), "sealed_token": token})
+    return person.call("coordinator", "POST", f"/studies/{study['study_id']}/jobs",
+                       {"request_id": request_id, "tasks": tasks})
+
+
+def job(person, job_id):
+    return person.call("coordinator", "GET", f"/jobs/{job_id}")
+
+
+def states(person, job_id):
+    """{node: state} of a job's tasks."""
+    return {task["node"]: task["state"] for task in job(person, job_id)["tasks"]}
+
+
+def results(person, job_id):
+    """{node: {file name: content}} of a job's partials, each signed by its node and opened
+    with the person's result key."""
+    nodes, opened = site_list(), {}
+    for partial in person.call("coordinator", "GET", f"/jobs/{job_id}/partials"):
+        name = partial["node"]
+        if not node_signed(nodes[name], partial["statement"], partial["signature"]):
+            raise RuntimeError(f"the result of {name} is not signed by {name}")
+        predicate = partial["statement"]["predicate"]
+        opened[name] = {}
+        if predicate["decision"] != "released":
+            continue
+        ciphertext = base64.b64decode(partial["ciphertext"])
+        if sha256(ciphertext) != predicate["ciphertext_digest"]:
+            raise RuntimeError(f"the files are not the ones {name} signed for")
+        with tarfile.open(fileobj=io.BytesIO(pyrage.decrypt(ciphertext, [person.identity]))) as files:
+            for member in files.getmembers():
+                if member.isfile():
+                    opened[name][member.name] = files.extractfile(member).read()
+    return opened
+
+
+# The command line, for scripts/demo.sh
 
 
 def saved_study():
     path = WORK / "study.json"
     if not path.exists():
-        sys.exit("no study yet: researcher.py study")
+        raise RuntimeError("no study yet: researcher.py study")
     return json.loads(path.read_text())
-
-
-def acceptance(person, study_id, version, digest, nodes):
-    """Her acceptance of a version, with a token sealed to each node it names.
-
-    The node takes the member's token with each job request instead, so this one is
-    only what the registry asks for (see the PR's To confirm).
-    """
-    access = login.tokens(person.sub)["access_token"].encode()
-    tokens = {silo: sealed(access, nodes[silo]["encryption_key"]) for silo in SILOS}
-    document = person.signed({
-        "study_id": study_id, "version": version, "digest": digest, "member": person.member,
-        "sealed_tokens": {silo: sha256(base64.b64decode(token["ciphertext"]))
-                          for silo, token in tokens.items()},
-        "licenses": {}, "at": at()})
-    return {"acceptance": document, "sealed_tokens": tokens}
-
-
-def study():
-    ana, bruno = Person("ana").load(), Person("bruno").load()
-    nodes = site_list()
-    datasets = {silo: [entry["id"] for entry in nodes[silo]["datasets"]] for silo in SILOS}
-    draft = ana.signed({"schema": "biochef.study-draft.v1", "goal": GOAL,
-                        "nodes": [{"node": silo, "datasets": datasets[silo]} for silo in SILOS],
-                        "proposer": ana.keys(), "created_at": at()})
-    study_id = ana.call("POST", "/studies", draft)["study_id"]
-    print(f"Ana proposed the study {study_id}")
-
-    join = bruno.signed({"schema": "biochef.join-request.v1", "study_id": study_id,
-                         "role": "runs_jobs", **bruno.keys(), "at": at()})
-    digest = bruno.call("POST", f"/studies/{study_id}/join-requests", join)["digest"]
-    ana.call("POST", f"/studies/{study_id}/join-requests/{digest}/accept")
-    ana.call("POST", f"/studies/{study_id}/joining", {"open": False})
-    print("Bruno asked to join, and Ana accepted him")
-
-    version = ana.signed({
-        "study_id": study_id, "version": 1, "previous_digest": None, "goal": GOAL,
-        "members": [{"member": ana.member, **ana.keys()}, {"member": bruno.member, **bruno.keys()}],
-        "nodes": [{"node": silo, "encryption_key": sha256(nodes[silo]["encryption_key"].encode()),
-                   "datasets": datasets[silo]} for silo in SILOS],
-        "output_rules": {"aggregates_only": False, "min_count": 1, "types": [OUTPUT_TYPE],
-                         "max_bytes": 1048576},
-        "result_recipients": "submitter", "ends_at": at(90 * 86400), "proposer": ana.member})
-    digest = ana.call("POST", f"/studies/{study_id}/versions", version)["digest"]
-    print("Ana signed version 1")
-    for person in (ana, bruno):
-        person.call("POST", f"/studies/{study_id}/versions/1/acceptances",
-                    acceptance(person, study_id, 1, digest, nodes))
-    print("Ana and Bruno accepted it")
-    workflow = ana.call("POST", f"/studies/{study_id}/workflows",
-                        {"study_version": 1, "workflow": WORKFLOW})["digest"]
-    print(f"Ana added the workflow {workflow}")
-    (WORK / "study.json").write_text(json.dumps(
-        {"study_id": study_id, "version": 1, "digest": digest, "workflow": workflow}))
-
-
-def show(name, approved_only=False):
-    person, saved, nodes = Person(name).load(), saved_study(), site_list()
-    view = person.call("GET", f"/studies/{saved['study_id']}")
-    everything = True
-
-    def line(what, subject, entries):
-        nonlocal everything
-        for entry in entries:
-            node = nodes.get(entry["node"])
-            good = node is not None and all(
-                node_signed(node, d["decision"], d["signature"])
-                and d["decision"].get("node") == entry["node"]
-                and d["decision"].get("subject_hash") == subject
-                for d in entry["decisions"])
-            checked = "signed by the node" if good else "NOT SIGNED BY THE NODE"
-            print(f"  {what} at {entry['node']}: {entry['state']}"
-                  + (f", {checked}" if entry["decisions"] else ""))
-            everything &= good and entry["state"] == "approved"
-
-    print(f"Study {view['study_id']}, as {name} sees it at studies.")
-    for version in view["versions"]:
-        line(f"version {version['version']}", version["digest"], version["nodes"])
-    for workflow in view["workflows"]:
-        line("the workflow", workflow["digest"], workflow["nodes"])
-    statement = view.get("statement")
-    if statement:
-        key = serialization.load_pem_public_key(STATEMENT_KEY.read_bytes())
-        try:
-            key.verify(unb64url(statement["signature"]),
-                       rfc8785.dumps(statement["statement"]))
-            print(f"  latest version, signed by the registry: {statement['statement']['version']}")
-        except InvalidSignature:
-            print("  latest version: NOT SIGNED BY THE REGISTRY")
-            everything = False
-    if approved_only and not everything:
-        sys.exit(1)
-
-
-def request(name, silo):
-    person, saved, nodes = Person(name).load(), saved_study(), site_list()
-    node = nodes[silo]
-    request_id = f"{name}-{silo}-{int(time.time())}"
-    plain = json.dumps({"workflow": WORKFLOW}).encode()
-    # Her access token, for this node only: it asks LS Login for her visas with it.
-    token = sealed(login.tokens(person.sub)["access_token"].encode(), node["encryption_key"])
-    job = {"request_id": request_id, "study_id": saved["study_id"],
-           "study_version": saved["version"], "study_digest": saved["digest"],
-           "workflow_digest": saved["workflow"], "member": person.member, "node": silo,
-           "datasets": [entry["id"] for entry in node["datasets"]], "not_after": at(86400),
-           "payload_digest": sha256(plain),
-           "token_digest": sha256(base64.b64decode(token["ciphertext"]))}
-    folder = WORK / "requests" / silo
-    folder.mkdir(parents=True, exist_ok=True)
-    (folder / f"{request_id}.json").write_text(json.dumps({
-        "job_request": job, "signature": person.signature(job),
-        "payload": sealed(plain, node["encryption_key"]), "sealed_token": token}))
-    print(request_id)
-
-
-def open_result(name, silo, request_id):
-    person, nodes = Person(name).load(), site_list()
-    path = WORK / "results" / silo / f"{request_id}.json"
-    if not path.exists():
-        sys.exit(f"no result for {request_id} yet")
-    partial = json.loads(path.read_text())
-    if not node_signed(nodes[silo], partial["statement"], partial["signature"]):
-        sys.exit(f"{request_id}: NOT SIGNED BY {silo}")
-    predicate = partial["statement"]["predicate"]
-    print(f"{request_id}: {predicate['decision']}, signed by {silo}")
-    if not partial.get("ciphertext"):
-        print("  no files")
-        return
-    ciphertext = base64.b64decode(partial["ciphertext"])
-    if sha256(ciphertext) != predicate["ciphertext_digest"]:
-        sys.exit(f"{request_id}: the files are not the ones {silo} signed for")
-    data = pyrage.decrypt(ciphertext, [person.identity])
-    with tarfile.open(fileobj=io.BytesIO(data)) as archive:
-        for member in archive.getmembers():
-            if member.isfile():
-                print(f"  --- {member.name}")
-                text = archive.extractfile(member).read().decode(errors="replace")
-                print("".join(f"  {row}\n" for row in text.splitlines()), end="")
 
 
 def main(argv):
     command, args = (argv[0], argv[1:]) if argv else ("help", [])
     if command == "login" and len(args) == 1:
-        Person(args[0]).new_keys()
+        person = Person(args[0]).new_keys()
+        print(f"{person.name}: new keys, bound to {person.sub} by an ID token")
     elif command == "study" and not args:
-        study()
+        study = propose(Person("ana").load(), [Person("bruno").load()], SILOS, SILO_WORKFLOW,
+                        goal="Read statistics of the synthetic reads of both silos")
+        (WORK / "study.json").write_text(json.dumps(study))
+        print(f"Ana proposed the study {study['study_id']}\nBruno asked to join, and Ana "
+              f"accepted him\nBoth accepted version 1, and Ana added a workflow")
     elif command == "show" and args:
-        show(args[0], "--approved" in args[1:])
-    elif command == "request" and len(args) == 2:
-        request(*args)
-    elif command == "open" and len(args) == 3:
-        open_result(*args)
+        person, study = Person(args[0]).load(), saved_study()
+        for what, node, state, good in standing(person, study):
+            print(f"  {what} at {node}: {state}" + (", signed by the node" if good else ""))
+        if "--approved" in args and not approved(person, study):
+            sys.exit(1)
+    elif command == "submit" and len(args) == 1:
+        print(submit(Person(args[0]).load(), saved_study())["job_id"])
+    elif command == "job" and len(args) >= 2:
+        seen = states(Person(args[0]).load(), args[1])
+        for node, state in seen.items():
+            print(f"  {node}: {state}")
+        if args[2:] and not set(seen.values()) <= set(args[2:]):
+            sys.exit(1)
+    elif command == "open" and len(args) == 2:
+        for node, files in results(Person(args[0]).load(), args[1]).items():
+            print(f"{node}: released and signed by the node")
+            for name, content in files.items():
+                print(f"  --- {name}")
+                print("".join(f"  {row}\n" for row in content.decode(errors="replace").splitlines()))
     else:
         sys.exit(__doc__)
 
 
 if __name__ == "__main__":
-    main(sys.argv[1:])
+    try:
+        main(sys.argv[1:])
+    except (RuntimeError, requests.RequestException) as failure:
+        sys.exit(str(failure))

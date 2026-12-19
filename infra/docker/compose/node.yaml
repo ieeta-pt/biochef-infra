@@ -11,6 +11,9 @@ x-agent: &agent
     BIOCHEF_DB_URL: sqlite:////data/agent.db
     BIOCHEF_AUDIT_LOG: /data/audit.jsonl
     BIOCHEF_RUN_ROOT: /data/runs
+    # The coordinator, which the agent polls, and who signs the site list it passes on.
+    BIOCHEF_COORDINATOR_URL: ${SITES_URL:?}
+    BIOCHEF_FEDERATION_KEY: /certs/site-list.pem
     # What the coordinator knows the node by, made at the first start.
     BIOCHEF_COORDINATOR_CLIENT_CERT: /data/keys/node-certificate.pem
     BIOCHEF_COORDINATOR_CLIENT_KEY: /data/keys/node-certificate-key.pem

@@ -19,6 +19,11 @@ SITES_URL=https://sites.coordinator.$BIOCHEF_DOMAIN$suffix
 STUDIES_URL=https://studies.$BIOCHEF_DOMAIN$suffix
 LS_LOGIN_ISSUER=$LOGIN_URL/oidc/
 LS_LOGIN_ORIGIN=$LOGIN_URL
+# Whose ID tokens the central services take: this LS Login, and that of a TRE that
+# `make tre` connected.
+TRE_LS_LOGIN_ISSUER=
+[ ! -f .local/tre/env ] || . .local/tre/env
+LS_LOGIN_ISSUERS=$(jq -cn '$ARGS.positional | map(select(. != ""))' --args "$LS_LOGIN_ISSUER" "$TRE_LS_LOGIN_ISSUER")
 ORIGIN_PORT=$suffix
 SITE_LIST_REGISTRY=http://site-list:5000
 SILO_A_DOOR_URL=https://silo-a.localhost:$(setting silo-a DOOR_PORT)

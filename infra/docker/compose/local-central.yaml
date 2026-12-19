@@ -34,6 +34,7 @@ services:
     pull_policy: never
     environment:
       SSL_CERT_FILE: /certs/ca.pem
+      COORDINATOR_POLL_INTERVAL_SECONDS: "5"
     volumes:
       - ../../../.local/central/ca.pem:/certs/ca.pem:ro
 
@@ -53,7 +54,7 @@ services:
     image: registry:2.8.3@sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373
     volumes:
       - site-list:/var/lib/registry
-    networks: [central]
+    networks: [studies]
     healthcheck:
       <<: *health
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:5000/v2/"]
@@ -107,6 +108,14 @@ services:
     restart: unless-stopped
 
 secrets:
+  coordinator-cert:
+    file: ../../../.local/coordinator/client.pem
+  coordinator-key:
+    file: ../../../.local/coordinator/client.key
+  studies-internal-cert:
+    file: ../../../.local/studies/internal.pem
+  studies-internal-key:
+    file: ../../../.local/studies/internal.key
   studies-statement-key:
     file: ../../../.local/studies/key.pem
   site-list-public-key:

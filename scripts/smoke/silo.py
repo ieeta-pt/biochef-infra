@@ -66,9 +66,8 @@ for url in ("https://example.org/", os.environ["EDITOR_URL"] + "/", os.environ["
     seen = through_egress(url)
     check(f"egress refuses {url}", seen == "refused by egress", seen)
 
-# The coordinator, as the agent will poll it: through egress, with the node's certificate.
-# It answers the agent's API there only. The agent is not told this address yet: see
-# scripts/relay.py.
+# The coordinator, as the agent polls it: through egress, with the node's certificate.
+# It answers the agent's API there only.
 sites = node_coordinator.Client.from_settings()
 try:
     seen = sites.call("GET", "/site-list")[0]

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # `make sitelist`, and the end of `make up`: the site list, from the file each
-# silo's agent writes at every start, signed with .local/site-list/key.pem, then
-# published to the site-list registry, where the studies registry reads it.
+# node's agent writes at every start, signed with .local/site-list/key.pem, then
+# published to the site-list registry, where the coordinator and the studies registry
+# read it. A TRE that `make tre` connected is on it too.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -11,6 +12,10 @@ mkdir -p "$work/nodes"
 for silo in silo-a silo-b; do
   scripts/compose.sh $silo exec -T agent cat /data/node.json > "$work/nodes/$silo.json"
 done
+if [ -f .local/tre/env ]; then
+  . .local/tre/env
+  make --no-print-directory -s -C "$TRE_DIR" biochef-site > "$work/nodes/$TRE_NODE.json"
+fi
 
 registry=$(scripts/compose.sh central ps --quiet site-list)
 [ -n "$registry" ] || { echo "The site-list registry is not running: run make up" >&2; exit 1; }
