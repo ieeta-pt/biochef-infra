@@ -43,10 +43,11 @@ def reached(person, job, wanted):
 
 
 def release(site, job):
-    """The data manager opens the run from the Requests page and releases its file."""
+    """The data manager picks the request on the Requests page, opens its run and releases its
+    file. The page links only to the run of the request that is picked."""
     page = site.page()
-    run = next(link for link in page.links("/ui/requests", r"/ui/runs/[^\"/]+")
-               if f"Run of {job['request_id']}" in page.get(link))
+    (run,) = page.links(f"/ui/_/requests?filter=all&selected={job['request_id']}", r"/ui/runs/[^\"/]+")
+    assert f"Run of {job['request_id']}" in page.get(run)
     page.click(f"{run}?tab=egress", "Release")
 
 

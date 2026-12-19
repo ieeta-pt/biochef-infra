@@ -4,6 +4,7 @@ its own login. Nothing here reaches into an agent, except to stop it and start i
 import html
 import re
 import subprocess
+import time
 from contextlib import contextmanager
 from html.parser import HTMLParser
 from pathlib import Path
@@ -49,11 +50,16 @@ class Page:
     """A node's page in its data manager's browser, logged in at the node's own door."""
 
     def __init__(self, url, person):
-        self.url, self.http = url, requests.Session()
-        # The door sends the browser to LS Login, which asks who it is: username_hint picks.
-        login = self.http.get(f"{url}/ui/inbox", allow_redirects=False, timeout=30)
-        assert login.is_redirect, f"{url} let someone in with no login"
-        page = self.http.get(f"{login.headers['Location']}&username_hint={person}", timeout=30)
+        # Again after a 500, for the reason scripts/login.py gives.
+        for _ in range(3):
+            self.url, self.http = url, requests.Session()
+            # The door sends the browser to LS Login, which asks who it is: username_hint picks.
+            login = self.http.get(f"{url}/ui/inbox", allow_redirects=False, timeout=30)
+            assert login.is_redirect, f"{url} let someone in with no login"
+            page = self.http.get(f"{login.headers['Location']}&username_hint={person}", timeout=30)
+            if page.status_code < 500:
+                break
+            time.sleep(1)
         assert page.ok and page.url.startswith(url), f"{person} at {url}: {page.status_code}"
 
     def get(self, path):

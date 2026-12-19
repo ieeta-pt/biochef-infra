@@ -59,7 +59,8 @@ researcher job ana "$ana"
 
 cat <<END
 
-5. On each page, open Ana's run under Requests, look at its file and release it.
+5. On each page, click Ana's request under Requests, open its run, look at its file and
+   release it.
    Waiting for both...
 END
 wait_for 1800 "Ana's results" researcher job ana "$ana" partial_delivered
