@@ -3,44 +3,48 @@
 The agent (`biochef-agent`) runs workflows next to the data, inside each node ([draw.io](diagrams/04-agent-deploy.drawio)). How it is installed is in [deploy.md](deploy.md#nodes).
 
 - It runs on the machine where its steps run, never as root, and never submits steps to a scheduler such as SLURM.
-- It opens every connection. It polls the coordinator at `sites.coordinator.biochef.app` over mTLS, and nothing connects into the node.
-- Only agent states (alive, running, waiting, error) and encrypted partials leave the node. Data, logs and step output never do.
+- It opens every connection, and nothing connects into the node. It reaches the coordinator over mTLS, at `sites.coordinator.biochef.app`.
+- Only agent states (alive, running, waiting, error), signed decisions and encrypted partials leave the node. Data, logs and step output never do.
+
+## Studies
+
+The agent gets each study's versions, draft, join requests, acceptances and workflows from the coordinator, which reads them from the studies registry. It checks every signature, and every member, before the data manager can approve a version. The node's signed decisions go back the same way ([studies.md](studies.md#versions-and-approval)).
 
 ## How a task goes
 
 1. The agent polls the coordinator and receives an encrypted task, with a lease.
 2. It checks the task (below). The first check that fails refuses it, and the signed refusal goes back to the coordinator so the member sees why.
 3. It gets each tool by digest, through the signed catalogue, and verifies its signatures offline.
-4. It runs each workflow step in a container of its own (see [Runners](#runners)).
-5. The outputs pass the study's output rules, then the TRE's airlock or the data manager (see [Outputs](#outputs)).
+4. It reads the data with its own credential, or from the archive with the member's token, and runs each workflow step in a container of its own (see [Runners](#runners)).
+5. The outputs pass the study's output rules and the data manager's release (see [Outputs](#outputs)).
 6. It encrypts the released outputs for the study's result recipients, signs them with the node's approval key, and sends the partial to the coordinator.
 
 ## Checks on every task
 
 A task runs only if all of these hold, checked in this order:
 
-1. It is signed by a member of the study version it names, with that member's registered signing key.
+1. It is signed by a member of the study version it names, with the signing key that version lists for them, and the member's identity is verified. A newer version the node holds, signed with the proposer key the approved version lists, decides who may sign: a key it no longer lists for the member is refused as `key_not_listed`.
 2. It is for this node.
 3. That study version is approved on this node.
 4. The workflow is approved for that study version.
-5. It has not expired.
-6. It is not a replay. The same task delivered again joins the first run, or gets the same refusal.
-7. It decrypts with the node's encryption key.
-8. The workflow rebuilt from the decrypted tools and values has the digest the member signed.
-9. For every dataset it names, the member has a visa whose value is exactly the dataset's visa value, and that visa belongs to the member. The agent fetches the visas from LS Login with the member's access token from the request, sealed to this node, or with its own token in `own` mode. In every mode it asks REMS that the member is still entitled ([identity.md](identity.md#visas)). In `none` mode REMS is the only check, and a node in `none` refuses an archive binding at start, since it has no token to read the archive with.
-10. Every dataset it names is bound to data on this node.
-11. The bound files give the workflow every input it expects. One that cannot be matched is refused, never guessed.
+5. Every dataset it names is in that study version.
+6. Neither the request nor the study has expired.
+7. It is not a replay. The same task delivered again joins the first run, or gets the same refusal.
+8. It decrypts with the node's encryption key.
+9. The workflow rebuilt from the decrypted tools and values has the digest the member signed.
+10. The member may use every dataset it names: REMS says they are still entitled, with an approved application for this study version. A node in `request` or `own` opens the member's token here and checks their visas too ([identity.md](identity.md#the-members-token)). A node in `none` refuses an archive binding at start, since it has no token to read the archive with.
+11. Every dataset it names is bound to data on this node, and the bound files give the workflow every input it expects. One that cannot be matched is refused, never guessed.
 
 ## The agent page
 
-The page where the data manager works. It is a separate process on its own port, reachable only inside the TRE. The TRE's own login decides who can open it; the agent has no user accounts.
+The page where the data manager works. It is a separate process on its own port, reachable only inside the node. The node's own login sits in front of it, and a trusted proxy passes the user's name, which every decision records. The agent has no user accounts.
 
 | The data manager | Detail |
 |---|---|
-| Approves, refuses or withdraws study versions | Only after every member's ID token checks out ([identity.md](identity.md#tying-a-members-keys-to-them)), and once the DAC has decided. Only one version of a study is approved at a time |
-| Approves, refuses or withdraws workflow versions | Per study version. Some are approved automatically ([architecture.md](architecture.md#a-federated-run)) |
-| Follows runs | Steps, logs and outputs stay on the page, inside the TRE |
-| Releases or withholds outputs | When the node reviews outputs itself rather than through an airlock |
+| Approves, refuses or withdraws study versions | Only after every member checks out ([identity.md](identity.md#tying-a-members-keys-to-them)), and once the DAC has decided in REMS |
+| Approves, refuses or withdraws workflow versions | By hand, per study version |
+| Follows runs | Steps, logs and outputs stay on the page, inside the node |
+| Releases or withholds outputs | With a signed decision ([Outputs](#outputs)) |
 | Binds datasets | Maps a study's dataset IDs to data on this node, when the node allows it from the page |
 
 Every decision is signed with the node's approval key and written to an audit log.
@@ -50,13 +54,14 @@ Every decision is signed with the node's approval key and written to an audit lo
 | Key | Use |
 |---|---|
 | Approval key | Signs the node's decisions and its partials |
-| Encryption key | Jobs are encrypted for it |
+| Encryption key | Jobs and the members' tokens are encrypted for it |
+| TLS certificate | Identifies the node to the coordinator over mTLS |
 
-Both are made inside the node and never leave it. Their public halves go in the signed site list: the agent exports the node's document (`biochef.node.v1`), which the TRE sends to enter the list. The TRE serves nothing, and editors and other nodes read a node's keys from the list. A key changes only with a new signed list.
+All three are made inside the node and never leave it. The agent exports the file the node sends to join the site list ([ieeta-pt/biochef-agent#156](https://github.com/ieeta-pt/biochef-agent/issues/156)): the node's document (`biochef.node.v1`) with its public keys and member token mode, and the SHA-256 of its certificate. Editors and other nodes read a node's keys from the signed list, so a key changes only with a new list ([deploy.md](deploy.md#site-list)).
 
 ## Datasets
 
-Jobs carry dataset IDs, never data. Local policy maps each ID to a path on the node, and to the visa value the DAC issues for that dataset. A path outside the node's data root is refused.
+Jobs carry dataset IDs, never data. Local policy maps each ID to a path on the node, or to a dataset in an archive's download service (`BIOCHEF_SDA_URL`), and to the visa value the DAC issues for that dataset. A path outside the node's data root is refused.
 
 ## Tools
 
@@ -96,8 +101,21 @@ A TRE that already runs a TES server, such as Funnel, can install the agent thre
 
 Nothing leaves before egress:
 
-1. The study's output rules, checked by the Policy Engine: for example aggregates only, a minimum count, allowed file types and a size limit. Files that fail never leave.
-2. Then either the TRE's airlock, or the data manager's release on the agent page, depending on how the node is set up.
-3. Only released files are encrypted for the result recipients and signed. A withheld result is sent as a signed notice with no files, so the member knows.
+1. The agent checks the outputs against the study's output rules: the file types and sizes the study allows. Rules it can't check are marked as not checked. Files that fail never leave.
+2. The data manager releases or withholds them on the agent page, with a signed decision.
+3. Only released files are encrypted to each result recipient's key and signed, and the node records who they were for. Nothing is encrypted to a result key that a newer version no longer lists (check 1), and that result is withheld. A withheld result is sent as a signed notice with no files, so the member knows.
 
-Outputs are kept on the node until they are sent or withheld.
+Outputs are kept on the node until they are sent or withheld, and deleted after the node's keep period.
+
+## What a node confirms
+
+The design relies on these at each node. The second column is what happens where one doesn't hold.
+
+| A node confirms | Where it doesn't |
+|---|---|
+| Its REMS gives the node a key with the user-owner role, limited to creating users, applying and reading | The member applies in REMS through REMS's own link, and the node needs only a read-only key: one manual step per node for the member |
+| Its REMS catalogue items carry BioChef's two form fields | The application can't name the study, and the DAC can't see what it approves |
+| The DAC sets every entitlement's end to the study's end date | The node still refuses requests after the end date. Only the member's own downloads from the archive stay possible until the visa expires, by the archive's policy |
+| REMS names users by their LS Login `sub` | The data manager's local record maps the node's local accounts to members |
+| An archive it reads with the member's token accepts LS Login's tokens | The node reads that archive with its own credential, if the archive gives it one |
+| In `none`, it is content to know the member's account was active when they accepted | It reads its data or the visas with the member's token, in `request` or `own` |
