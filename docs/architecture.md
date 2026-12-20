@@ -125,4 +125,4 @@ sequenceDiagram
 | Job / task / run | A job is a member's signed, encrypted submission; a task is the part of a job for one node; a run is a task's execution in an agent |
 | Partial | One node's result, signed by the node and encrypted for the study's result recipients |
 | Node keys | An approval key, which signs the node's decisions and partials, an encryption key, which jobs and tokens are encrypted for, and a TLS certificate. None of them leaves the node; their public halves are in the signed site list |
-| Site list | The signed list of admitted nodes: for each node, its public keys, the SHA-256 of its certificate, its member token mode and the scope a member's token needs; the addresses of the studies registry and the coordinator; a version and an expiry |
+| Site list | The signed list of admitted nodes: for each node, its public keys, the SHA-256 of its certificate, its datasets, its member token mode and the scope a member's token needs. It also has a version and an expiry |

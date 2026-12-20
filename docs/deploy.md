@@ -82,7 +82,7 @@ The site list says which nodes exist. It is built in a repository of its own, wh
 
 1. The node operator installs the agent, which makes the node's keys and certificate, and exports the file the node sends to join ([agent.md](agent.md#node-keys)): its public keys, the SHA-256 of its certificate, its member token mode and scope, and a public description of each dataset.
 2. A person at the node opens a pull request with that file. CI checks the schema, that the keys parse, and that the node ID and certificate are unique. The reviewers confirm the key fingerprints with the operator by another channel.
-3. On merge, CI builds the list with the addresses of the studies registry and the coordinator, gives it a version and an expiry, signs it with the list's Ed25519 key and publishes it to the registry. It publishes again before the expiry. The key is a secret of that CI, used only by the job that runs after a merge, never by a pull request's checks.
+3. On merge, CI builds the list, gives it a version and an expiry, signs it with the list's Ed25519 key and publishes it to the registry. It publishes again before the expiry. The key is a secret of that CI, used only by the job that runs after a merge, never by a pull request's checks.
 4. The editor checks the list's signature and expiry in the browser, against the public key built into it. Each agent gets the list from the coordinator, checks it against `BIOCHEF_FEDERATION_KEY`, and accepts only a version that never goes backwards.
 5. A node leaves the list, or changes its keys, by another pull request.
 
