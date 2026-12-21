@@ -148,6 +148,19 @@ class TestFlow:
              lambda: reached(ana, job, "partial_delivered"))
         assert counted(researcher.results(ana, job["job_id"])[site.name]) == site.reads
 
+    def test_a_node_renews_its_certificate_and_goes_on(self, setup):
+        bruno, site = setup.kept["bruno"], setup.sites[0]
+        if not hasattr(site, "renew_certificate"):
+            pytest.skip("only on the silos")
+        before, started = site.certificate(), site.started()
+        renewed = site.renew_certificate()
+        assert renewed != before
+        wait("the node to change to it, once the coordinator refuses the old one", 60,
+             lambda: site.certificate() == renewed)
+        job = researcher.submit(bruno, setup.kept["study"], [site.name])
+        wait("its answer to a job", 60, lambda: reached(bruno, job, "refused"))
+        assert site.started() == started
+
 
 def test_the_silos_cover_both_ways_to_get_tools():
     from sites import Silo

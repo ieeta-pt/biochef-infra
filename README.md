@@ -82,6 +82,7 @@ The settings are in `env/`, one file for each part, made from the `.env.example`
 3. Bruno, who has no access to the data, sends a job, and every node refuses it.
 4. Ana's job runs inside each node. Nothing leaves before the data manager releases it. Then she opens the result, which only her key opens, and it matches the data.
 5. A job sent while a node is offline waits for it. A result released while the coordinator is down arrives once it is back.
+6. A silo renews its certificate: once a site list has the new one, its agent changes to it with no restart.
 
 Every run makes a new study, so it can run again at any time. Silo A gets the tool from the public registry and silo B from its own. `make test T='-k two-silos'` runs one setup only.
 

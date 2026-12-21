@@ -1,7 +1,9 @@
 """The nodes the test uses, as their data managers do: through each node's own page, behind
-its own login. Nothing here reaches into an agent, except to stop it and start it again."""
+its own login. Nothing here reaches into an agent, except to stop it and start it
+again, and to renew its certificate, as its operator does."""
 
 import html
+import json
 import re
 import subprocess
 import time
@@ -112,6 +114,23 @@ class Silo:
     def grant_access(self, person, study):
         """The data access committee's decision. Here LS Login signs the visas itself, and the
         data manager confirms on the page that the committee approved."""
+
+    def certificate(self):
+        """What the site list has to know it by."""
+        return json.loads(compose(self.name, "exec", "-T", "agent",
+                                  "python", "-m", "node.keys", "export"))["certificate"]
+
+    def started(self):
+        """When its agent's process started."""
+        return compose(self.name, "exec", "-T", "agent", "cut", "-d ", "-f22", "/proc/1/stat")
+
+    def renew_certificate(self):
+        """The next certificate, on the site list with everyone else as they are."""
+        compose(self.name, "exec", "-T", "agent", "sh", "-c",
+                "python -m node.keys renew > /data/node.json.new && mv /data/node.json.new /data/node.json")
+        subprocess.run(["scripts/sitelist.sh"], cwd=ROOT, check=True, capture_output=True, text=True)
+        return json.loads(compose(self.name, "exec", "-T", "agent",
+                                  "cat", "/data/node.json"))["certificate"]
 
     @contextmanager
     def offline(self):

@@ -9,7 +9,10 @@ import json
 import os
 import re
 import socket
+import ssl
 import sys
+import tempfile
+import urllib.error
 import urllib.request
 from urllib.parse import urlsplit
 
@@ -21,7 +24,7 @@ import login  # noqa: E402
 
 with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
     import main  # noqa: E402
-from node import coordinator as node_coordinator, lslogin, requests  # noqa: E402
+from node import coordinator as node_coordinator, keys, lslogin, requests  # noqa: E402
 
 SILO = os.environ["BIOCHEF_NODE_NAME"]
 TOOLS_FROM = os.environ["TOOLS_FROM"]
@@ -74,12 +77,32 @@ try:
 except node_coordinator.CoordinatorError as error:
     seen = str(error)
 check("the node reaches sites.coordinator. with its certificate", seen == 200, seen)
-try:
-    urllib.request.urlopen(os.environ["BIOCHEF_COORDINATOR_URL"] + "/api/agent/v1/site-list", timeout=20)
-    seen = "it answered"
-except OSError as error:
-    seen = str(getattr(error, "reason", error))
-check("and not without it", "CERTIFICATE_REQUIRED" in seen, seen)
+
+
+def refused(**made):
+    """What it says to a new certificate made like this, or to none."""
+    shown = ssl.create_default_context()
+    with tempfile.TemporaryDirectory() as folder:
+        if made:
+            keys.make_certificate(folder, **made)
+            shown.load_cert_chain(f"{folder}/{keys.CERTIFICATE_FILE}", f"{folder}/{keys.CERTIFICATE_KEY_FILE}")
+    try:
+        urllib.request.urlopen(os.environ["BIOCHEF_COORDINATOR_URL"] + "/api/agent/v1/site-list",
+                               context=shown, timeout=20)
+        return "it answered"
+    except urllib.error.HTTPError as error:
+        return f"{error.code} {json.load(error).get('detail')}"
+    except OSError as error:
+        return str(getattr(error, "reason", error))
+
+
+two_days_ago = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=2)
+for name, made, words in (
+        ("and not without it", {}, "CERTIFICATE_REQUIRED"),
+        ("nor with one that expired", {"days": 1, "now": two_days_ago}, "403 The certificate has expired"),
+        ("nor with one the site list does not have", {"days": 1}, "403 The certificate is not on the site list")):
+    seen = refused(**made)
+    check(name, words in seen, seen)
 
 # The tools, from where this silo gets them, with the signed catalogue.
 seen = through_egress("https://registry.biochef.app/v2/")

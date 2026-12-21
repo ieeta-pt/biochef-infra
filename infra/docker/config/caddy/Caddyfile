@@ -36,9 +36,9 @@ coordinator.{$BIOCHEF_DOMAIN}:{$HTTPS_PORT} {
 	reverse_proxy coordinator:8000
 }
 
-# The coordinator's API for agents. A node shows its certificate, and the coordinator
-# is told which one: the site list says whose it is. What a client sends under that
-# header is replaced.
+# The coordinator's API for agents. A node shows its certificate, which is passed on: the
+# coordinator checks its dates, and the site list says whose it is. What a client sends
+# under that header is replaced.
 sites.coordinator.{$BIOCHEF_DOMAIN}:{$HTTPS_PORT} {
 	import site
 	tls {
@@ -48,7 +48,7 @@ sites.coordinator.{$BIOCHEF_DOMAIN}:{$HTTPS_PORT} {
 	}
 	handle /api/agent/* {
 		reverse_proxy coordinator:8000 {
-			header_up BioChef-Node-Certificate "sha256:{http.request.tls.client.fingerprint}"
+			header_up BioChef-Node-Certificate {http.request.tls.client.certificate_der_base64}
 		}
 	}
 	respond 404
