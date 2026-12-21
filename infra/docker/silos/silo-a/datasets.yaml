@@ -1,5 +1,7 @@
-# What this silo has. A study names the id, and a visa the value.
+# What this silo has. A study names the id, and a visa the value. The title goes in
+# the site list, so the editor can show it: the location and the visa value do not.
 silo-a-reads:
   type: localpath
   location: reads
   visa_value: urn:biochef:silo-a-reads
+  title: Synthetic reads of silo A

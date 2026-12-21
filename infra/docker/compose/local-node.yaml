@@ -23,6 +23,9 @@ services:
       biochef.config: ${CONFIG_HASH:?}
     environment:
       HTTPS_PROXY: http://egress.silo:3128
+      # The coordinator's certificate is from the local CA, not from a public one.
+      BIOCHEF_COORDINATOR_CA: /certs/ca.pem
+      BIOCHEF_COORDINATOR_POLL_SECONDS: "5"
       # Read next to the system's certificates, not in their place.
       SSL_CERT_FILE: /certs/ca.pem
       # The mock LS Login signs the visas itself. In production their issuer is
@@ -36,6 +39,7 @@ services:
       BIOCHEF_REQUIRE_NETWORK_ISOLATION: "false"
     volumes:
       - ../../../.local/${SILO}/ca.pem:/certs/ca.pem:ro
+      - ../../../.local/site-list/public.pem:/certs/site-list.pem:ro
     depends_on:
       egress: {condition: service_healthy}
 
@@ -106,7 +110,7 @@ services:
 configs:
   egress-allowlist:
     content: |
-      acl allowed_names dstdomain login.${BIOCHEF_DOMAIN:?} ${EGRESS_REGISTRY?}
+      acl allowed_names dstdomain login.${BIOCHEF_DOMAIN:?} sites.coordinator.${BIOCHEF_DOMAIN} ${EGRESS_REGISTRY?}
       acl allowed_ports port 443 ${HTTPS_PORT:?}
   data-managers:
     content: |

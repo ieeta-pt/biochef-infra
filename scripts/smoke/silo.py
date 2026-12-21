@@ -9,7 +9,11 @@ import json
 import os
 import re
 import socket
+import ssl
 import sys
+import tempfile
+import urllib.error
+import urllib.request
 from urllib.parse import urlsplit
 
 sys.path.insert(0, "/app")
@@ -20,7 +24,7 @@ import login  # noqa: E402
 
 with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
     import main  # noqa: E402
-from node import lslogin, requests  # noqa: E402
+from node import coordinator as node_coordinator, keys, lslogin, requests  # noqa: E402
 
 SILO = os.environ["BIOCHEF_NODE_NAME"]
 TOOLS_FROM = os.environ["TOOLS_FROM"]
@@ -60,9 +64,45 @@ def through_egress(url):
 check("no way out but the egress proxy", direct("1.1.1.1") != "reached", "1.1.1.1 answers")
 seen = through_egress(os.environ["LS_LOGIN_ISSUER"] + "jwk")
 check("egress lets LS Login through", seen == 200, seen)
-for url in ("https://example.org/", os.environ["EDITOR_URL"] + "/", os.environ["COORDINATOR_URL"] + "/healthz"):
+for url in ("https://example.org/", os.environ["EDITOR_URL"] + "/", os.environ["COORDINATOR_URL"] + "/healthz",
+            os.environ["STUDIES_URL"] + "/healthz"):
     seen = through_egress(url)
     check(f"egress refuses {url}", seen == "refused by egress", seen)
+
+# The coordinator, as the agent polls it: through egress, with the node's certificate.
+# It answers the agent's API there only.
+sites = node_coordinator.Client.from_settings()
+try:
+    seen = sites.call("GET", "/site-list")[0]
+except node_coordinator.CoordinatorError as error:
+    seen = str(error)
+check("the node reaches sites.coordinator. with its certificate", seen == 200, seen)
+
+
+def refused(**made):
+    """What it says to a new certificate made like this, or to none."""
+    shown = ssl.create_default_context()
+    with tempfile.TemporaryDirectory() as folder:
+        if made:
+            keys.make_certificate(folder, **made)
+            shown.load_cert_chain(f"{folder}/{keys.CERTIFICATE_FILE}", f"{folder}/{keys.CERTIFICATE_KEY_FILE}")
+    try:
+        urllib.request.urlopen(os.environ["BIOCHEF_COORDINATOR_URL"] + "/api/agent/v1/site-list",
+                               context=shown, timeout=20)
+        return "it answered"
+    except urllib.error.HTTPError as error:
+        return f"{error.code} {json.load(error).get('detail')}"
+    except OSError as error:
+        return str(getattr(error, "reason", error))
+
+
+two_days_ago = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=2)
+for name, made, words in (
+        ("and not without it", {}, "CERTIFICATE_REQUIRED"),
+        ("nor with one that expired", {"days": 1, "now": two_days_ago}, "403 The certificate has expired"),
+        ("nor with one the site list does not have", {"days": 1}, "403 The certificate is not on the site list")):
+    seen = refused(**made)
+    check(name, words in seen, seen)
 
 # The tools, from where this silo gets them, with the signed catalogue.
 seen = through_egress("https://registry.biochef.app/v2/")
@@ -73,19 +113,20 @@ else:
     check("registry.biochef.app is the registry inside the silo",
           socket.gethostbyname("registry.biochef.app").startswith(("10.", "172.", "192.168.")))
 
+# Each silo's reads are in a file of the same name, so one workflow takes either.
 dataset = f"{SILO}-reads"
-reads = os.path.join(os.environ["BIOCHEF_LOCAL_ROOT"], "reads", f"{dataset}.fastq")
+reads = os.path.join(os.environ["BIOCHEF_LOCAL_ROOT"], "reads", "reads.fastq")
 with open(reads) as lines:
     expected = sum(1 for _ in lines) // 4
 workflow = {"nodes": [
     {"id": "count", "type": "workflowNode", "data": {"repo": "biochef-plugins-gto.fastq.info", "paramValues": {}}},
-    {"id": dataset, "type": "inputWorkflowNode"},
+    {"id": "reads", "type": "inputWorkflowNode"},
     {"id": "stats", "type": "outputWorkflowNode"}], "edges": [
-    {"source": dataset, "sourceHandle": "out", "target": "count", "targetHandle": "in"},
+    {"source": "reads", "sourceHandle": "out", "target": "count", "targetHandle": "in"},
     {"source": "count", "sourceHandle": "out", "target": "stats"}]}
 
 try:
-    ran = main.perform_run(json.dumps(workflow), [("localpath", f"{dataset}-out", f"reads/{dataset}.fastq")])
+    ran = main.perform_run(json.dumps(workflow), [("localpath", "reads-out", "reads/reads.fastq")])
     seen = base64.b64decode(ran["count"]["out"]).decode()
 except Exception as error:  # noqa: BLE001
     seen = getattr(error, "detail", None) or repr(error)

@@ -10,6 +10,7 @@ import http.cookiejar
 import json
 import os
 import secrets
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -31,9 +32,24 @@ def login_nonce():
     return "biochef.login." + _base64url(secrets.token_bytes(32))
 
 
-def tokens(person, nonce=None, scope=SCOPE):
-    """The person's ID and access tokens. `person` is the sub: ana@example.org."""
-    issuer, client = os.environ["LS_LOGIN_ISSUER"], os.environ["BIOCHEF_EDITOR_CLIENT_ID"]
+def tokens(person, nonce=None, scope=SCOPE, issuer=None):
+    """The person's ID and access tokens. `person` is the sub: ana@example.org.
+
+    Once an hour the mock clears old logins, and answers 500 to one made in the same
+    instant. It keeps nothing of that login, so the person logs in again.
+    """
+    for attempt in range(3):
+        try:
+            return _login(person, nonce, scope, issuer)
+        except urllib.error.HTTPError as failed:
+            if failed.code < 500 or attempt == 2:
+                raise RuntimeError(f"LS Login answered {failed.code} to {person}") from None
+            time.sleep(1)
+
+
+def _login(person, nonce, scope, issuer):
+    issuer = issuer or os.environ["LS_LOGIN_ISSUER"]
+    client = os.environ["BIOCHEF_EDITOR_CLIENT_ID"]
     redirect = os.environ["EDITOR_URL"] + "/"
     browser = urllib.request.build_opener(
         urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()), _Stop)
@@ -49,7 +65,7 @@ def tokens(person, nonce=None, scope=SCOPE):
             raise RuntimeError(f"LS Login answered {answer.status} instead of sending {person} back")
         except urllib.error.HTTPError as moved:
             if moved.code not in (301, 302, 303):
-                raise RuntimeError(f"LS Login answered {moved.code} to {person}") from None
+                raise
             url = urllib.parse.urljoin(url, moved.headers["Location"])
         if url.startswith(redirect + "?"):
             break
