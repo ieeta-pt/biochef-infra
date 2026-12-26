@@ -7,10 +7,10 @@ A study is a group of members who want to run workflows on data that several nod
 ## Proposing and joining
 
 1. The proposer creates a draft and signs it. The study ID is the SHA-256 of the signed draft, so anyone with the draft can recompute it.
-2. The proposer shares the ID with the people they want, outside BioChef.
-3. Each person enters the ID in their editor, sees the proposer's verified name, picks a role, and sends a join request signed with their own key. It carries their public keys and binding token. While the study is open to join requests, anyone logged in can read the draft by its ID.
+2. The proposer invites each person by email, with the role they will have. The studies registry sends a link that works once and for seven days. If no mail server is set up, the proposer gets the link and sends it themselves. Knowing the ID is not enough: only someone with an invitation sees the draft.
+3. The person opens the link in their editor, sees the proposer's verified name and the role, and sends a join request signed with their own key, with the link's secret. It carries their public keys and binding token. They can also decline the invitation.
 4. The proposer's editor checks each join request: the signature, and the binding token against LS Login's keys ([identity.md](identity.md#tying-a-members-keys-to-them)). It shows the person's name, `sub` and key code. A name can be imitated by anyone who has the ID, so the proposer compares the key code with the one the person gives by another channel, then accepts or refuses.
-5. The studies registry deletes a join request as soon as the proposer refuses it or the person withdraws it. The proposer can close the study to join requests and open it again.
+5. The studies registry deletes a join request as soon as the proposer refuses it or the person withdraws it. The proposer can cancel an invitation that was not used yet. The email address is deleted once it is no longer needed.
 
 The join request is signed because keys and binding tokens appear in every version. Without the member's signature over the study ID, anyone, the proposer included, could copy them into a study the member never asked to join. Every node checks it.
 
@@ -37,7 +37,7 @@ A member adds a workflow to an approved version, by digest and optionally with i
 |---|---|
 | A new version | Every member accepts again, and each node approves again, as above. As soon as a node holds the new version, signed with the proposer key the approved version lists, it refuses requests signed with keys that version no longer lists, as `key_not_listed`, before it approves anything. Nothing more is encrypted to those keys |
 | Someone joins | The same join request, with the same study ID. Once the proposer accepts it, the next version adds them |
-| A member leaves | A new version without them |
+| A member leaves | They stop seeing the study at once. The nodes refuse what they sign only once a version without them arrives |
 | Access is revoked in REMS | The member's next request is refused as `access_revoked` |
 | The data manager withdraws a version or a workflow | A signed decision. The node revokes the tokens it keeps for that version |
 | LS Login changes its signing key | A binding token stays acceptable while LS Login still publishes the key that signed it. After that, the member sends a new ID token |
@@ -51,6 +51,8 @@ A member adds a workflow to an approved version, by digest and optionally with i
 ## When a study ends
 
 At `ends_at`, every node refuses further requests and revokes the tokens it kept. Its approvals end with the study. Each node deletes the outputs after its keep period, and keeps its signed decisions and audit log.
+
+The proposer can end a study before `ends_at`, with a document they sign. It reaches every node through the coordinator, and each node then treats the study as ended. An ended study stays read-only until the proposer signs a new version with another end date.
 
 The studies registry keeps an ended study read-only for a set period, so members and nodes can still look up its last versions and decisions. It then deletes all of it: the draft, the join requests, the versions, the acceptances, the decisions and the workflows. The coordinator deletes each job and its partials once every recipient has fetched them, or after a set time.
 
