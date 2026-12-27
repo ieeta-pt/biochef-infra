@@ -55,6 +55,10 @@ make test
 
 The editor reads where everything is from its `settings.json`, which `make up` fills with these addresses. The same image runs in production with production's.
 
+Ana and Bruno have already accepted the editor on the mock LS Login, so its silent sign in gives them a code while their session is open, as the real LS Login does once a person chooses not to be asked again ([consents.sql](infra/docker/config/login/consents.sql)).
+
+The agent's image is built for amd64 on every machine, because the signed tools that run in it are amd64 programs. On an arm64 Mac it runs under emulation, and slower. On Docker Desktop, `make smoke` says that the two doors answer from another network: they are published on this machine anyway, and on Linux they do not.
+
 The certificates come from a local CA that `make up` adds to this machine and its browsers. If a browser still says that the connection is not private, restart it. A browser that `make up` does not know needs `.local/central/ca.pem` imported as an authority for websites.
 
 The mock LS Login shows a list of people and asks for no password. Ana has access to the datasets of both silos, and Bruno to neither. They, their visas and the clients are files in [infra/docker/config/login](infra/docker/config/login).
