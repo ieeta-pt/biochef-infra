@@ -7,6 +7,7 @@ The editor's part is scripts/researcher.py, until the editor has login, studies 
 Every run makes new people's keys, a new study and new jobs, so it can run again at any time.
 """
 
+import os
 import re
 import time
 
@@ -51,6 +52,17 @@ def release(site, job):
     page.click(f"{run}?tab=egress", "Release")
 
 
+def invitations(email, study_id):
+    """The text of each email sent to `email` about the study, from the mail server of
+    `make up`, which keeps them all."""
+    mail = os.environ["MAIL_URL"] + "/api/v1"
+    found = requests.get(f"{mail}/search", params={"query": f"to:{email}"}, timeout=30)
+    found.raise_for_status()
+    texts = [requests.get(f"{mail}/message/{message['ID']}", timeout=30).json()["Text"]
+             for message in found.json()["messages"]]
+    return [text for text in texts if study_id in text]
+
+
 def counted(files):
     """The reads the workflow counted, from its only file."""
     (content,) = files.values()
@@ -70,8 +82,15 @@ class TestFlow:
         ana, bruno = setup.kept["ana"], setup.kept["bruno"]
         setup.kept["study"] = researcher.propose(
             ana, [bruno], [site.name for site in setup.sites], setup.workflow,
-            goal=f"make test at {researcher.at()}")
+            name="make test", goal=f"make test at {researcher.at()}")
         assert not researcher.approved(ana, setup.kept["study"])
+
+    def test_the_invitation_came_by_email_and_opens_the_editor(self, setup):
+        (text,) = invitations(setup.kept["bruno"].sub, setup.kept["study"]["study_id"])
+        (link,) = re.findall(r"https://\S+/#/invite/\S+", text)
+        assert link.startswith(os.environ["EDITOR_URL"] + "/#/invite/")
+        page = requests.get(link, timeout=30)
+        assert page.ok and '<div id="root">' in page.text
 
     def test_each_data_manager_approves_it_on_their_page(self, setup):
         study = setup.kept["study"]

@@ -5,8 +5,9 @@ It logs in at LS Login as the editor's client, makes the person's keys, and call
 studies registry at studies. and the coordinator at coordinator., as the editor will.
 
     researcher.py login ana|bruno        new keys, and an ID token that binds them
-    researcher.py study                  Ana proposes a study on both silos, Bruno joins,
-                                         both accept version 1, Ana adds the workflow
+    researcher.py study                  Ana proposes a study on both silos and invites
+                                         Bruno, who joins with the link. Both accept
+                                         version 1, and Ana adds the workflow
     researcher.py show ana|bruno [--approved]
                                          the study, each node's decision checked against the
                                          site list. --approved: exit 1 unless every node
@@ -48,20 +49,22 @@ SILOS = ("silo-a", "silo-b")
 PEOPLE = {"ana": "ana@example.org", "bruno": "bruno@example.org"}
 
 
-def workflow(tool, reads):
-    """Count the reads of one file. `reads` names the input node after that file."""
+def workflow(tool, step):
+    """Count the reads of one dataset, with the blocks named as the editor names them: the
+    step after its tool, `fastq.info-1`, and `input-1` and `output-1`. Which dataset goes to
+    the input block, each request says."""
     return {"nodes": [
-        {"id": "count", "type": "workflowNode", "data": {"repo": tool, "paramValues": {}}},
-        {"id": reads, "type": "inputWorkflowNode"},
-        {"id": "stats", "type": "outputWorkflowNode"}], "edges": [
-        {"source": reads, "sourceHandle": "out", "target": "count", "targetHandle": "in"},
-        {"source": "count", "sourceHandle": "out", "target": "stats"}]}
+        {"id": step, "type": "workflowNode", "data": {"repo": tool, "paramValues": {}}},
+        {"id": "input-1", "type": "inputWorkflowNode"},
+        {"id": "output-1", "type": "outputWorkflowNode"}], "edges": [
+        {"source": "input-1", "sourceHandle": "out", "target": step, "targetHandle": "in"},
+        {"source": step, "sourceHandle": "out", "target": "output-1"}]}
 
 
-# Both silos have their reads in reads.fastq, so one workflow takes either.
-SILO_WORKFLOW = workflow("biochef-plugins-gto.fastq.info", "reads")
-# What the step writes: its id and its output, with no suffix.
-OUTPUT_TYPE = "count-out"
+# Both silos have one dataset of reads, so one workflow takes either.
+SILO_WORKFLOW = workflow("biochef-plugins-gto.fastq.info", "fastq.info-1")
+# What may leave: the type the tool's recipe declares for what it writes.
+OUTPUT_TYPE = "TEXT"
 
 
 def b64url(raw):
@@ -181,28 +184,34 @@ class Person:
         return answer.json() if answer.content else None
 
 
-def propose(proposer, joiners, names, flow, *, goal):
+def propose(proposer, joiners, names, flow, *, name, goal):
     """A study from its draft to its workflow, on the nodes in `names`, with every dataset
-    the site list gives them. Every member accepts version 1."""
+    the site list gives them. The proposer invites the others, who join with the link's
+    secret. Every member accepts version 1."""
     nodes = site_list()
     datasets = {name: [entry["id"] for entry in nodes[name]["datasets"]] for name in names}
     draft = proposer.signed({
-        "schema": "biochef.study-draft.v1", "goal": goal,
+        "schema": "biochef.study-draft.v1", "name": name, "goal": goal,
         "nodes": [{"node": name, "datasets": datasets[name]} for name in names],
         "proposer": proposer.keys(), "created_at": at()})
     study_id = proposer.call("studies", "POST", "/studies", draft)["study_id"]
     path = f"/studies/{study_id}"
+    invited = {}
     for person in joiners:
+        # The secret comes from the link, as the email carries it.
+        invitation = proposer.call("studies", "POST", f"{path}/invitations",
+                                   {"email": person.sub, "role": "runs_jobs"})
+        invited[person.name] = invitation["invitation_id"]
         join = person.signed({"schema": "biochef.join-request.v1", "study_id": study_id,
                               "role": "runs_jobs", **person.keys(), "at": at()})
-        digest = person.call("studies", "POST", f"{path}/join-requests", join)["digest"]
+        digest = person.call("studies", "POST", f"{path}/join-requests", {
+            "join_request": join, "secret": invitation["link"].rsplit("/", 1)[1]})["digest"]
         proposer.call("studies", "POST", f"{path}/join-requests/{digest}/accept")
-    proposer.call("studies", "POST", f"{path}/joining", {"open": False})
 
     members = {person.name: f"m-{number:02}" for number, person in
                enumerate([proposer, *joiners], 1)}
     version = proposer.signed({
-        "study_id": study_id, "version": 1, "previous_digest": None, "goal": goal,
+        "study_id": study_id, "version": 1, "previous_digest": None, "name": name, "goal": goal,
         "members": [{"member": members[person.name], **person.keys()}
                     for person in (proposer, *joiners)],
         "nodes": [{"node": name, "encryption_key": sha256(nodes[name]["encryption_key"].encode()),
@@ -222,7 +231,8 @@ def propose(proposer, joiners, names, flow, *, goal):
     added = proposer.call("studies", "POST", f"{path}/workflows",
                           {"study_version": 1, "workflow": flow})["digest"]
     return {"study_id": study_id, "version": 1, "digest": digest, "members": members,
-            "datasets": datasets, "workflow": flow, "workflow_digest": added}
+            "datasets": datasets, "workflow": flow, "workflow_digest": added,
+            "invitations": invited}
 
 
 def standing(person, study):
@@ -256,9 +266,13 @@ def submit(person, study, names=None):
     sealed to that node only. The coordinator's answer."""
     nodes = site_list()
     request_id = f"{person.name}-{secrets.token_hex(8)}"
-    plain = json.dumps({"workflow": study["workflow"]}).encode()
+    blocks = [block["id"] for block in study["workflow"]["nodes"]
+              if block["type"] == "inputWorkflowNode"]
     tasks = []
     for name in names or study["datasets"]:
+        # Each input block takes the node's first dataset, as the editor would pick it.
+        plain = json.dumps({"workflow": study["workflow"], "inputs": {
+            block: {"dataset": study["datasets"][name][0]} for block in blocks}}).encode()
         recipient = nodes[name]["encryption_key"]
         token = sealed(person.tokens()["access_token"].encode(), recipient)
         job = {"request_id": request_id, "study_id": study["study_id"],
@@ -322,10 +336,11 @@ def main(argv):
         print(f"{person.name}: new keys, bound to {person.sub} by an ID token")
     elif command == "study" and not args:
         study = propose(Person("ana").load(), [Person("bruno").load()], SILOS, SILO_WORKFLOW,
+                        name="Reads of both silos",
                         goal="Read statistics of the synthetic reads of both silos")
         (WORK / "study.json").write_text(json.dumps(study))
-        print(f"Ana proposed the study {study['study_id']}\nBruno asked to join, and Ana "
-              f"accepted him\nBoth accepted version 1, and Ana added a workflow")
+        print(f"Ana proposed the study {study['study_id']}\nShe invited Bruno, who joined, "
+              f"and she accepted him\nBoth accepted version 1, and Ana added a workflow")
     elif command == "show" and args:
         person, study = Person(args[0]).load(), saved_study()
         for what, node, state, good in standing(person, study):

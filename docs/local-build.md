@@ -15,6 +15,18 @@
 
 It grows as pieces get built: first one silo with both registries, then the coordinator and login. More silos are added the same way, each with its own data, local policy and silo registry.
 
+## Addresses
+
+| Address | What it is |
+|---|---|
+| `biochef.localhost` | The editor. Its `settings.json` names the others |
+| `login.biochef.localhost` | The mock LS Login |
+| `studies.biochef.localhost` | The studies registry's API for members |
+| `coordinator.biochef.localhost` | The coordinator's API for members |
+| `sites.coordinator.biochef.localhost` | The coordinator's API for agents, which show their certificate |
+| `site-list.biochef.localhost` | The signed site list, read only, for the editor's page only |
+| `mail.biochef.localhost` | Mailpit, which keeps every email the studies registry sends and sends none on |
+
 ## How a silo talks
 
 The editor never talks to the agent. Every arrow starts on the side that opens the connection, and none enters a silo.

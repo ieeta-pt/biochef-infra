@@ -29,6 +29,8 @@ services:
       # What the addresses carry after the name: empty on 443, else :HTTPS_PORT.
       ORIGIN_PORT: ${ORIGIN_PORT?}
       LS_LOGIN_ORIGIN: ${LS_LOGIN_ORIGIN:?}
+      # Where the editor reads the site list from.
+      SITE_LIST_ORIGIN: ${SITE_LIST_REGISTRY_URL:?}
     ports:
       - "${BIND_HOST:?}:${HTTPS_PORT}:${HTTPS_PORT}"
     volumes:
@@ -42,6 +44,17 @@ services:
 
   editor:
     image: biochef-editor:make-up
+    # The image is the same everywhere: settings.json says where the rest is.
+    environment:
+      REGISTRY_URL: ${REGISTRY_URL:-https://registry.biochef.app}
+      BIOCHEF_CATALOG_PACKAGE: ${BIOCHEF_CATALOG_PACKAGE:-biochef-plugins-index}
+      SITE_LIST_REGISTRY_URL: ${SITE_LIST_REGISTRY_URL:?}
+      # The site list's Ed25519 public key: the base64 of its PEM, without the header and footer.
+      SITE_LIST_PUBLIC_KEY: ${SITE_LIST_PUBLIC_KEY?}
+      STUDIES_URL: ${STUDIES_URL:?}
+      COORDINATOR_URL: ${COORDINATOR_URL:?}
+      LS_LOGIN_ISSUER: ${LS_LOGIN_ISSUER:?}
+      BIOCHEF_EDITOR_CLIENT_ID: ${BIOCHEF_EDITOR_CLIENT_ID:?}
     networks: [central]
     healthcheck:
       <<: *health
@@ -94,8 +107,18 @@ services:
       STUDIES_OIDC_ISSUERS: ${LS_LOGIN_ISSUERS}
       STUDIES_OIDC_AUDIENCE: ${BIOCHEF_EDITOR_CLIENT_ID}
       STUDIES_EDITOR_ORIGINS: '["${EDITOR_URL}"]'
-    secrets: [studies-db-password]
-    networks: [central, studies-db]
+      # Invitations: the editor's address their links open, and the mail server that sends
+      # them. With no host they are made all the same, and the proposer sends the link.
+      STUDIES_EDITOR_URL: ${EDITOR_URL}
+      STUDIES_SMTP_HOST: ${STUDIES_SMTP_HOST:-}
+      STUDIES_SMTP_PORT: ${STUDIES_SMTP_PORT:-587}
+      STUDIES_SMTP_TLS: ${STUDIES_SMTP_TLS:-starttls}
+      STUDIES_SMTP_USER: ${STUDIES_SMTP_USER:-}
+      STUDIES_SMTP_PASSWORD_FILE: /run/secrets/smtp-password
+      STUDIES_MAIL_FROM: ${STUDIES_MAIL_FROM:-}
+    secrets: [studies-db-password, smtp-password]
+    # mail: where the mail server is.
+    networks: [central, mail, studies-db]
     depends_on:
       # Which brings the database up to date first.
       studies-internal: {condition: service_healthy}
@@ -141,6 +164,9 @@ services:
 secrets:
   studies-db-password:
     environment: STUDIES_DB_PASSWORD
+  # Empty where the mail server needs no login.
+  smtp-password:
+    environment: STUDIES_SMTP_PASSWORD
 
 networks:
   public:
@@ -148,6 +174,9 @@ networks:
   central:
   # Not internal: both read the site list from its registry.
   studies:
+  # The studies registry's way to the mail server. Not internal: in production it is
+  # outside.
+  mail:
   coordinator-db:
     internal: true
   studies-db:

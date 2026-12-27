@@ -1,0 +1,27 @@
+# The site list, for the editor's page, only in `make up`. Its registry is on the
+# studies network, where the coordinator and the studies registry read it. In
+# production the list is in a public registry and this is not needed. Reading only.
+site-list.{$BIOCHEF_DOMAIN}:{$HTTPS_PORT} {
+	{$CADDY_TLS}
+	@editor header Origin https://{$BIOCHEF_DOMAIN}{$ORIGIN_PORT}
+	header @editor {
+		Access-Control-Allow-Origin https://{$BIOCHEF_DOMAIN}{$ORIGIN_PORT}
+		Access-Control-Allow-Methods "GET, HEAD"
+		Access-Control-Allow-Headers Accept
+		Access-Control-Expose-Headers "Content-Length, Docker-Content-Digest"
+		Vary Origin
+	}
+	@read {
+		method GET HEAD
+		path /v2/biochef-site-list/*
+	}
+	handle @read {
+		reverse_proxy site-list:5000
+	}
+	@preflight {
+		method OPTIONS
+		path /v2/biochef-site-list/*
+	}
+	respond @preflight 204
+	respond 405
+}

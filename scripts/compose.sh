@@ -17,6 +17,7 @@ LOGIN_URL=https://login.$BIOCHEF_DOMAIN$suffix
 COORDINATOR_URL=https://coordinator.$BIOCHEF_DOMAIN$suffix
 SITES_URL=https://sites.coordinator.$BIOCHEF_DOMAIN$suffix
 STUDIES_URL=https://studies.$BIOCHEF_DOMAIN$suffix
+MAIL_URL=https://mail.$BIOCHEF_DOMAIN$suffix
 LS_LOGIN_ISSUER=$LOGIN_URL/oidc/
 LS_LOGIN_ORIGIN=$LOGIN_URL
 # Whose ID tokens the central services take: this LS Login, and that of a TRE that
@@ -26,6 +27,10 @@ TRE_LS_LOGIN_ISSUER=
 LS_LOGIN_ISSUERS=$(jq -cn '$ARGS.positional | map(select(. != ""))' --args "$LS_LOGIN_ISSUER" "$TRE_LS_LOGIN_ISSUER")
 ORIGIN_PORT=$suffix
 SITE_LIST_REGISTRY=http://site-list:5000
+# The same list, as the editor's page reads it, and the key it checks it with: the
+# base64 of the PEM, without its header and footer.
+SITE_LIST_REGISTRY_URL=https://site-list.$BIOCHEF_DOMAIN$suffix
+SITE_LIST_PUBLIC_KEY=$(sed '/^-----/d' .local/site-list/public.pem 2>/dev/null | tr -d '\n')
 SILO_A_DOOR_URL=https://silo-a.localhost:$(setting silo-a DOOR_PORT)
 SILO_B_DOOR_URL=https://silo-b.localhost:$(setting silo-b DOOR_PORT)
 

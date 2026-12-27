@@ -16,12 +16,12 @@
 }
 
 # The editor: static files, and tools that run in the browser as WebAssembly.
-# COOP and COEP give them shared memory (crossOriginIsolated). It calls the studies
-# registry, the coordinator and LS Login.
+# COOP and COEP give them shared memory (crossOriginIsolated). It reads the site list,
+# and calls the studies registry, the coordinator and LS Login.
 {$BIOCHEF_DOMAIN}:{$HTTPS_PORT} {
 	import site
 	header {
-		Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' blob: data: https://registry.biochef.app https://studies.{$BIOCHEF_DOMAIN}{$ORIGIN_PORT} https://coordinator.{$BIOCHEF_DOMAIN}{$ORIGIN_PORT} {$LS_LOGIN_ORIGIN}; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' blob: data: https://registry.biochef.app {$SITE_LIST_ORIGIN} https://studies.{$BIOCHEF_DOMAIN}{$ORIGIN_PORT} https://coordinator.{$BIOCHEF_DOMAIN}{$ORIGIN_PORT} {$LS_LOGIN_ORIGIN}; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
 		Cross-Origin-Opener-Policy same-origin
 		Cross-Origin-Embedder-Policy require-corp
 	}
