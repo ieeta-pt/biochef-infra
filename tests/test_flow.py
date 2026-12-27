@@ -96,10 +96,13 @@ class TestFlow:
         study = setup.kept["study"]
         for site in setup.sites:
             page = site.page()
-            # By its heading: the page also lists the others that wait.
+            # By its heading, which starts with its name, or its id on an agent that shows
+            # no names: the page also lists the others that wait.
+            heading = ('<section aria-label="make test', f'<section aria-label="{study["study_id"]}')
             version = wait(f"the study on the page of {site.name}", 60, lambda: next(
                 (link for link in page.links("/ui/inbox", r"/ui/inbox/study/[^\"/]+")
-                 if f'<section aria-label="{study["study_id"]}' in page.get(link)), None))
+                 if study["study_id"] in (html := page.get(link)) and any(h in html for h in heading)),
+                None))
             # Only Ana: Bruno's access is never granted.
             site.grant_access(setup.kept["ana"], study)
             wait(f"{site.name} to check the members and their access", 180,
