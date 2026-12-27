@@ -26,9 +26,11 @@ check "LS Login names itself by its address" "$LS_LOGIN_ISSUER" \
   "$(curl -sS --cacert $ca "${LS_LOGIN_ISSUER}.well-known/openid-configuration" | jq -r .issuer)"
 check "the coordinator reaches its database" ok "$(curl -sS --cacert $ca "$COORDINATOR_URL/healthz" | jq -r .database)"
 check "its API for agents is not public" 404 "$(status "$COORDINATOR_URL/api/agent/v1/site-list")"
-refused=$(curl -sS --cacert $ca -o /dev/null "$SITES_URL/api/agent/v1/site-list" 2>&1 || true)
+# The TLS alert 116, certificate_required, with no answer at all: OpenSSL names the
+# alert, and the LibreSSL of macOS gives only its number, as reason(1116).
+answer=$(curl -sS --cacert $ca -o /dev/null -w '%{http_code}' "$SITES_URL/api/agent/v1/site-list" 2> "$work/refused" || true)
 check "nor at sites.coordinator. without a node's certificate" yes \
-  "$(grep -qi 'certificate required' <<< "$refused" && echo yes || echo no)"
+  "$([ "$answer" = 000 ] && grep -qiE 'certificate required|reason\(1116\)' "$work/refused" && echo yes || echo no)"
 check "the studies registry answers" 200 "$(status "$STUDIES_URL/healthz")"
 cors() { curl -sS --cacert $ca -o /dev/null -D - -X OPTIONS -H "Origin: $1" \
   -H "Access-Control-Request-Method: POST" -H "Access-Control-Request-Headers: authorization,content-type" \
