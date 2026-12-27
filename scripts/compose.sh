@@ -28,9 +28,10 @@ LS_LOGIN_ISSUERS=$(jq -cn '$ARGS.positional | map(select(. != ""))' --args "$LS_
 ORIGIN_PORT=$suffix
 SITE_LIST_REGISTRY=http://site-list:5000
 # The same list, as the editor's page reads it, and the key it checks it with: the
-# base64 of the PEM, without its header and footer.
+# base64 of the PEM, without its header and footer. Empty until certs.sh makes it,
+# which asks this script for an image before that.
 SITE_LIST_REGISTRY_URL=https://site-list.$BIOCHEF_DOMAIN$suffix
-SITE_LIST_PUBLIC_KEY=$(sed '/^-----/d' .local/site-list/public.pem 2>/dev/null | tr -d '\n')
+SITE_LIST_PUBLIC_KEY=$(sed '/^-----/d' .local/site-list/public.pem 2>/dev/null | tr -d '\n' || true)
 SILO_A_DOOR_URL=https://silo-a.localhost:$(setting silo-a DOOR_PORT)
 SILO_B_DOOR_URL=https://silo-b.localhost:$(setting silo-b DOOR_PORT)
 

@@ -55,7 +55,7 @@ make test
 
 The editor reads where everything is from its `settings.json`, which `make up` fills with these addresses. The same image runs in production with production's.
 
-Ana and Bruno have already accepted the editor on the mock LS Login, so its silent sign in gives them a code while their session is open, as the real LS Login does once a person chooses not to be asked again ([consents.sql](infra/docker/config/login/consents.sql)).
+Ana and Bruno have already accepted the editor on the mock LS Login, so its silent sign in gives them a code while their session is open, as the real LS Login does once a person chooses not to be asked again ([consents.sql](infra/docker/config/login/consents.sql)). Its database is filled only when it is new, so a `make up` from before this needs a `make reset` once.
 
 The agent's image is built for amd64 on every machine, because the signed tools that run in it are amd64 programs. On an arm64 Mac it runs under emulation, and slower. On Docker Desktop, `make smoke` says that the two doors answer from another network: they are published on this machine anyway, and on Linux they do not.
 
