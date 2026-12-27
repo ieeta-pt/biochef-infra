@@ -116,7 +116,9 @@ services:
       MYSQL_USER: login
       MYSQL_PASSWORD: ${LOGIN_DB_PASSWORD}
     volumes:
-      - ../config/login/schema.sql:/docker-entrypoint-initdb.d/schema.sql:ro
+      # In the order of their names: the tables, then the consents.
+      - ../config/login/schema.sql:/docker-entrypoint-initdb.d/1-schema.sql:ro
+      - ../config/login/consents.sql:/docker-entrypoint-initdb.d/2-consents.sql:ro
       - login-db:/var/lib/mysql
     networks: [login-db]
     healthcheck:
