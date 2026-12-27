@@ -1,7 +1,9 @@
-# What this silo has. A study names the id, and a visa the value. The title goes in
-# the site list, so the editor can show it: the location and the visa value do not.
+# What this silo has. A study names the id, and a visa the value. The title and the
+# type go in the site list, so the editor can show them: the location and the visa
+# value do not. It says less than silo A on purpose, as a node may.
 silo-b-reads:
   type: localpath
   location: reads
   visa_value: urn:biochef:silo-b-reads
   title: Synthetic reads of silo B
+  data_type: FASTQ
