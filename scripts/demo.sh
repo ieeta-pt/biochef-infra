@@ -9,7 +9,7 @@ cd "$(dirname "$0")/.." || exit
 
 mkdir -p .local/demo
 researcher() {
-  docker run --rm --network biochef-public --user "$(id -u):$(id -g)" \
+  docker run --rm --platform linux/amd64 --network biochef-public --user "$(id -u):$(id -g)" \
     -v "$PWD/scripts:/scripts:ro" -v "$PWD/.local/demo:/work" \
     -v "$PWD/.local/site-list/out:/site-list/out:ro" \
     -v "$PWD/.local/site-list/public.pem:/site-list/public.pem:ro" \

@@ -4,6 +4,8 @@
 
 x-agent: &agent
   image: biochef-agent:make-up
+  # As it is built: the signed tools it runs are amd64 programs.
+  platform: linux/amd64
   environment: &agent-env
     BIOCHEF_NODE_NAME: ${SILO:?}
     BIOCHEF_NODE_SIGNING_KEY: /data/keys/node-signing.pem
