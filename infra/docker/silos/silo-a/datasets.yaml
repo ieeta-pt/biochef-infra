@@ -1,7 +1,13 @@
-# What this silo has. A study names the id, and a visa the value. The title goes in
-# the site list, so the editor can show it: the location and the visa value do not.
+# What this silo has. A study names the id, and a visa the value. The title and what
+# follows it go in the site list, so the editor can show them: the location and the
+# visa value do not.
 silo-a-reads:
   type: localpath
   location: reads
   visa_value: urn:biochef:silo-a-reads
   title: Synthetic reads of silo A
+  description: Made-up sequencing reads, generated for testing. They come from no person.
+  data_type: FASTQ
+  use_conditions:
+    - {label: Health or medical research, code: DUO:0000006}
+  size: {unit: files, from: 1, to: 10}

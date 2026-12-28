@@ -26,9 +26,11 @@ check "LS Login names itself by its address" "$LS_LOGIN_ISSUER" \
   "$(curl -sS --cacert $ca "${LS_LOGIN_ISSUER}.well-known/openid-configuration" | jq -r .issuer)"
 check "the coordinator reaches its database" ok "$(curl -sS --cacert $ca "$COORDINATOR_URL/healthz" | jq -r .database)"
 check "its API for agents is not public" 404 "$(status "$COORDINATOR_URL/api/agent/v1/site-list")"
-refused=$(curl -sS --cacert $ca -o /dev/null "$SITES_URL/api/agent/v1/site-list" 2>&1 || true)
+# The TLS alert 116, certificate_required, with no answer at all: OpenSSL names the
+# alert, and the LibreSSL of macOS gives only its number, as reason(1116).
+answer=$(curl -sS --cacert $ca -o /dev/null -w '%{http_code}' "$SITES_URL/api/agent/v1/site-list" 2> "$work/refused" || true)
 check "nor at sites.coordinator. without a node's certificate" yes \
-  "$(grep -qi 'certificate required' <<< "$refused" && echo yes || echo no)"
+  "$([ "$answer" = 000 ] && grep -qiE 'certificate required|reason\(1116\)' "$work/refused" && echo yes || echo no)"
 check "the studies registry answers" 200 "$(status "$STUDIES_URL/healthz")"
 cors() { curl -sS --cacert $ca -o /dev/null -D - -X OPTIONS -H "Origin: $1" \
   -H "Access-Control-Request-Method: POST" -H "Access-Control-Request-Headers: authorization,content-type" \
@@ -37,6 +39,35 @@ check "the editor may call it from its page" "$EDITOR_URL" "$(cors "$EDITOR_URL"
 check "another page may not" "" "$(cors https://example.org)"
 check "the editor's page may call it, the coordinator and LS Login" yes \
   "$(grep -i '^content-security-policy:' "$work/headers" | grep -F "$STUDIES_URL $COORDINATOR_URL $LOGIN_URL;" >/dev/null && echo yes || echo no)"
+check "and read the site list" yes \
+  "$(grep -i '^content-security-policy:' "$work/headers" | grep -F " $SITE_LIST_REGISTRY_URL " >/dev/null && echo yes || echo no)"
+
+# What the editor's page asks for first: where everything else is.
+settings=$(curl -sS --cacert $ca "$EDITOR_URL/settings.json")
+check "the editor's settings.json has its eight values" 8 \
+  "$(jq '[.registryUrl, .catalogPackage, .siteListRegistryUrl, .siteListPublicKey, .studiesUrl,
+           .coordinatorUrl, .loginIssuer, .loginClientId] | map(select(type == "string" and . != "")) | length' \
+     <<< "$settings" 2>/dev/null)"
+check "and points at this site list, studies registry, coordinator and LS Login" yes \
+  "$(jq -e --arg list "$SITE_LIST_REGISTRY_URL" --arg studies "$STUDIES_URL" --arg coordinator "$COORDINATOR_URL" \
+     --arg issuer "$LS_LOGIN_ISSUER" --arg client "$BIOCHEF_EDITOR_CLIENT_ID" \
+     '.siteListRegistryUrl == $list and .studiesUrl == $studies and .coordinatorUrl == $coordinator
+      and .loginIssuer == $issuer and .loginClientId == $client' <<< "$settings" >/dev/null 2>&1 && echo yes || echo no)"
+check "with the key that signs the site list" "$(sed '/^-----/d' .local/site-list/public.pem | tr -d '\n')" \
+  "$(jq -r .siteListPublicKey <<< "$settings" 2>/dev/null)"
+
+# The site list, as the editor's page reads it.
+list=$SITE_LIST_REGISTRY_URL/v2/biochef-site-list/manifests/latest
+allowed() { curl -sS --cacert $ca -o /dev/null -D - -H "Origin: $1" \
+  -H 'Accept: application/vnd.oci.image.manifest.v1+json' "$list" |
+  grep -i '^access-control-allow-origin:' | tr -d '\r' | cut -d' ' -f2; }
+check "the site list opens from the editor's page" 200 \
+  "$(status -H "Origin: $EDITOR_URL" -H 'Accept: application/vnd.oci.image.manifest.v1+json' "$list")"
+check "which may read it" "$EDITOR_URL" "$(allowed "$EDITOR_URL")"
+check "and another page may not" "" "$(allowed https://example.org)"
+check "nobody may write it" 405 "$(status -X PUT -H "Origin: $EDITOR_URL" "$list")"
+check "nor reach the rest of its registry" 405 "$(status "$SITE_LIST_REGISTRY_URL/v2/_catalog")"
+check "the mail server's page answers" 200 "$(status "$MAIL_URL/")"
 
 # The registry's API for the coordinator, asked from the coordinator's own container, with
 # its certificate and without it.
@@ -66,7 +97,7 @@ check "only Caddy and the two doors are published" "$wanted" "$published"
 # their networks, for central.py to try.
 addresses=
 for service in editor:8080 coordinator:8000 studies-api:8080 studies-internal:8081 site-list:5000 \
-               coordinator-db:5432 studies-db:5432 login:8080 login-db:3306; do
+               coordinator-db:5432 studies-db:5432 login:8080 login-db:3306 mailpit:1025 mailpit:8025; do
   id=$(docker ps -q --filter label=com.docker.compose.project=biochef --filter "label=com.docker.compose.service=${service%%:*}")
   for address in $(docker inspect "$id" --format '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}'); do
     addresses+="${service%%:*},$address,${service##*:} "
@@ -81,7 +112,7 @@ for silo in silo-a silo-b; do
     done
   done
 done
-docker run --rm --network biochef-public -v "$PWD/scripts:/scripts:ro" -v "$PWD/$ca:/ca.pem:ro" \
+docker run --rm --platform linux/amd64 --network biochef-public -v "$PWD/scripts:/scripts:ro" -v "$PWD/$ca:/ca.pem:ro" \
   -e SSL_CERT_FILE=/ca.pem -e ADDRESSES="$addresses" \
   -e LS_LOGIN_ISSUER -e EDITOR_URL -e COORDINATOR_URL -e STUDIES_URL -e BIOCHEF_EDITOR_CLIENT_ID \
   biochef-agent:make-up python /scripts/smoke/central.py || failed=1

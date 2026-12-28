@@ -1,0 +1,5 @@
+# Every email the studies registry sent, only in `make up`.
+mail.{$BIOCHEF_DOMAIN}:{$HTTPS_PORT} {
+	{$CADDY_TLS}
+	reverse_proxy mailpit:8025
+}

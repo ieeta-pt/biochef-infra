@@ -17,6 +17,9 @@ services:
 
   agent:
     image: biochef-agent:make-up
+    # The signed tools are amd64 programs that run inside this image, so on an arm64
+    # machine it is built for amd64 too. Only this one: the rest runs natively.
+    platform: linux/amd64
     build:
       context: ../../../biochef-agent
       dockerfile: infra/docker/dockerfile/agent.Dockerfile

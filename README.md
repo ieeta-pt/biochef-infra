@@ -50,6 +50,14 @@ make test
 | <https://silo-a.localhost:8443> | Silo A's page, where its data manager approves studies and workflows | Manager A |
 | <https://silo-b.localhost:8444> | Silo B's | Manager B |
 | <https://studies.biochef.localhost> | The studies registry's API for members, which the editor calls | |
+| <https://site-list.biochef.localhost> | The signed site list, which only the editor's page may read. In production the list is in a public registry | |
+| <https://mail.biochef.localhost> | Every email the studies registry sent, such as invitations. Nothing goes out | |
+
+The editor reads where everything is from its `settings.json`, which `make up` fills with these addresses. The same image runs in production with production's.
+
+Ana and Bruno have already accepted the editor on the mock LS Login, so its silent sign in gives them a code while their session is open, as the real LS Login does once a person chooses not to be asked again ([consents.sql](infra/docker/config/login/consents.sql)). Its database is filled only when it is new, so a `make up` from before this needs a `make reset` once.
+
+The agent's image is built for amd64 on every machine, because the signed tools that run in it are amd64 programs. On an arm64 Mac it runs under emulation, and slower. On Docker Desktop, `make smoke` says that the two doors answer from another network: they are published on this machine anyway, and on Linux they do not.
 
 The certificates come from a local CA that `make up` adds to this machine and its browsers. If a browser still says that the connection is not private, restart it. A browser that `make up` does not know needs `.local/central/ca.pem` imported as an authority for websites.
 
@@ -77,7 +85,7 @@ The settings are in `env/`, one file for each part, made from the `.env.example`
 
 [tests/test_flow.py](tests/test_flow.py) goes through the real services and, for the data managers, through each node's own login and page:
 
-1. Ana and Bruno log in, with new keys. Ana proposes a study, Bruno joins, both accept it, and Ana adds a workflow.
+1. Ana and Bruno log in, with new keys. Ana proposes a study and invites Bruno by email. He joins with the link, both accept it, and Ana adds a workflow. Each job says which dataset goes to its input.
 2. The study reaches each node through the coordinator. Its data manager approves the study and the workflow, and the approvals come back signed by the node.
 3. Bruno, who has no access to the data, sends a job, and every node refuses it.
 4. Ana's job runs inside each node. Nothing leaves before the data manager releases it. Then she opens the result, which only her key opens, and it matches the data.

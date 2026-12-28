@@ -72,7 +72,7 @@ for token, what in ((None, "a call without one"), (ana["access_token"], "her acc
     seen, _ = studies("/api/v1/studies", token)
     check(f"and refuses {what}", seen == 401, seen)
 
-# A draft by Bruno: only drafts open to joining are shown to others, and never the study.
+# A draft by Bruno: neither it nor the study is shown to anyone he has not invited.
 bruno = researcher.Person("bruno").new_keys()
 draft = bruno.signed({"schema": "biochef.study-draft.v1", "goal": "make smoke",
                       "nodes": [{"node": "silo-a", "datasets": ["silo-a-reads"]}],
@@ -84,9 +84,8 @@ study = f"/api/v1/studies/{(made or {}).get('study_id')}"
 check("and reads his study", studies(study, brunos)[0] == 200)
 seen, _ = studies(study, other)
 check("which Ana, not a member, may not", seen == 404, seen)
-studies(study + "/joining", brunos, "POST", {"open": False})
 seen, _ = studies(study + "/draft", other)
-check("nor its draft, once it is closed to joining", seen == 404, seen)
+check("nor its draft, without an invitation", seen == 404, seen)
 seen, _ = studies("/internal/v1/nodes/silo-a/pending")
 check("the coordinator's API of the registry is not at studies.", seen == 404, seen)
 

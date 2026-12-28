@@ -18,12 +18,15 @@ services:
       CADDY_TLS: tls /certs/site.pem /certs/site.key
     volumes:
       - ../config/caddy/login.caddy:/etc/caddy/sites/login.caddy:ro
+      - ../config/caddy/site-list.caddy:/etc/caddy/sites/site-list.caddy:ro
+      - ../config/caddy/mail.caddy:/etc/caddy/sites/mail.caddy:ro
       - ../../../.local/central:/certs:ro
     networks:
       # Inside Docker the names lead here too, so everyone sees the same addresses.
       public:
         aliases: ["login.${BIOCHEF_DOMAIN}", "coordinator.${BIOCHEF_DOMAIN}", "sites.coordinator.${BIOCHEF_DOMAIN}",
-                  "studies.${BIOCHEF_DOMAIN}", "${BIOCHEF_DOMAIN}"]
+                  "studies.${BIOCHEF_DOMAIN}", "site-list.${BIOCHEF_DOMAIN}", "mail.${BIOCHEF_DOMAIN}",
+                  "${BIOCHEF_DOMAIN}"]
       central:
         aliases: ["login.${BIOCHEF_DOMAIN}"]
 
@@ -49,15 +52,30 @@ services:
     pull_policy: never
 
   # Where the site list is published. In production, a registry the nodes and the
-  # editor can read too.
+  # editor can read too. On central for Caddy, which lets the editor read it, and
+  # nothing else.
   site-list:
     image: registry:2.8.3@sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373
     volumes:
       - site-list:/var/lib/registry
-    networks: [studies]
+    networks: [studies, central]
     healthcheck:
       <<: *health
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:5000/v2/"]
+    restart: unless-stopped
+
+  # Keeps every email the studies registry sends, and shows them at mail.: in
+  # production, a real mail server.
+  mailpit:
+    image: axllent/mailpit:v1.28@sha256:c6cf0b06eb516a0b80a8a5251f945c131e6beb8396112964404f62856487f5bd
+    environment:
+      MP_SMTP_BIND_ADDR: 0.0.0.0:1025
+      MP_UI_BIND_ADDR: 0.0.0.0:8025
+    # mail for the studies registry, central for Caddy.
+    networks: [mail, central]
+    healthcheck:
+      <<: *health
+      test: ["CMD", "/mailpit", "readyz"]
     restart: unless-stopped
 
   # The image LS Login's own team publishes of its mock. People, visas and clients
@@ -98,7 +116,9 @@ services:
       MYSQL_USER: login
       MYSQL_PASSWORD: ${LOGIN_DB_PASSWORD}
     volumes:
-      - ../config/login/schema.sql:/docker-entrypoint-initdb.d/schema.sql:ro
+      # In the order of their names: the tables, then the consents.
+      - ../config/login/schema.sql:/docker-entrypoint-initdb.d/1-schema.sql:ro
+      - ../config/login/consents.sql:/docker-entrypoint-initdb.d/2-consents.sql:ro
       - login-db:/var/lib/mysql
     networks: [login-db]
     healthcheck:
@@ -123,6 +143,9 @@ secrets:
 
 networks:
   login-db:
+    internal: true
+  # Nothing in make up sends mail out.
+  mail:
     internal: true
 
 volumes:
