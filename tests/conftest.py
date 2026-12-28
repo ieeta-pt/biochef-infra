@@ -66,17 +66,22 @@ def pytest_generate_tests(metafunc):
         metafunc.parametrize("setup", found, ids=[one.name for one in found], scope="class")
 
 
-# Each test of the flow starts where the one before it ended: after a failure, the rest of
-# that setup is skipped.
+# Each test of a flow starts where the one before it ended: after a failure, the rest of that
+# setup is skipped, in the same file only. The flow of the editor and the one of researcher.py
+# each make their own study.
 _failed = {}
+
+
+def _flow(item):
+    return item.path.name, item.callspec.id if hasattr(item, "callspec") else None
 
 
 def pytest_runtest_makereport(item, call):
     if call.excinfo is not None and not call.excinfo.errisinstance(pytest.skip.Exception):
-        _failed.setdefault(item.callspec.id if hasattr(item, "callspec") else None, item.originalname)
+        _failed.setdefault(_flow(item), item.originalname)
 
 
 def pytest_runtest_setup(item):
-    before = _failed.get(item.callspec.id if hasattr(item, "callspec") else None)
+    before = _failed.get(_flow(item))
     if before:
         pytest.skip(f"{before} failed")
