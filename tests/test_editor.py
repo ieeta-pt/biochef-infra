@@ -397,6 +397,9 @@ class TestEditor:
         card = bruno.role("region", re.compile("^You accepted")).filter(has_text=world.kept["name"])
         expect(card).to_contain_text(CODE, timeout=2 * MINUTE)
         (world.kept["bruno_code"],) = CODE.findall(card.inner_text())
+        # The cards of earlier runs, made with other keys, say so. This one is of the keys he has.
+        expect(card).not_to_contain_text("other keys")
+        card.scroll_into_view_if_needed()
         bruno.shot("05_bruno_aceitou")
 
     def test_6_ana_compares_his_key_code_and_both_sign_version_1(self, world, setup):
