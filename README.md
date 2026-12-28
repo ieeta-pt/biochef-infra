@@ -35,7 +35,7 @@ git submodule update --remote
 
 `make up` starts BioChef on this machine: the central services (the editor, the coordinator and the studies registry), a mock LS Login, and two silos that stand for two nodes.
 
-**It needs** Docker 27 or later with Compose 2.30 or later, `make`, [mkcert](https://github.com/FiloSottile/mkcert#installation), `openssl`, `jq` and `curl`. `make test` also needs [uv](https://docs.astral.sh/uv/getting-started/installation/). The first run takes several minutes and about 8 GB of disk.
+**It needs** Docker 27 or later with Compose 2.30 or later, `make`, [mkcert](https://github.com/FiloSottile/mkcert#installation), `openssl`, `jq` and `curl`. `make test` also needs [uv](https://docs.astral.sh/uv/getting-started/installation/), and the first time downloads Chromium and WebKit for the editor's test into `.local/browsers`: about 250 MB, 700 MB on disk. On Linux the browsers need some system libraries, and the test says the command that installs them. The first run takes several minutes and about 8 GB of disk.
 
 ```sh
 git submodule update --init
@@ -77,11 +77,21 @@ The mock LS Login shows a list of people and asks for no password. Ana has acces
 | `make logs S=silo-a`, `make ps` | Logs and states |
 | `make tools` | Downloads the signed tools again for silo B |
 
-Until the editor has login, studies and jobs, the researchers of `make test` and `make demo` are [scripts/researcher.py](scripts/researcher.py), which logs in with the editor's client and calls the studies registry and the coordinator as the editor will.
+The researchers of `make demo`, and of the part of `make test` that runs on a TRE too, are [scripts/researcher.py](scripts/researcher.py), which logs in with the editor's client and calls the studies registry and the coordinator as the editor does.
 
 The settings are in `env/`, one file for each part, made from the `.env.example` files next to them with random secrets. If something else uses port 443, set `HTTPS_PORT` in `env/local.env`.
 
 ### What `make test` does
+
+[tests/test_editor.py](tests/test_editor.py) does a study through the editor, in real browsers, as people use it: Ana at 1440 by 900 in Chromium, and Bruno on an iPhone 15 in WebKit, the engine of every browser of an iPhone. It runs on the two silos only.
+
+1. Ana tries a template in the browser without an account. She builds Fastq Info and Sum across nodes, tests it with each silo's reads as one node, and gets 65. She signs in and the workflow stays.
+2. She makes the study with both nodes, saves a copy of her keys, and invites Bruno. He opens the email on his phone, signs in, accepts and makes his keys. She compares his key code with the one his screen shows, and both sign version 1.
+3. Each data manager approves the version and the workflow Ana shares from the builder. Ana runs it in both nodes. Bruno, who has no access to the data, runs it too, and each node refuses it.
+4. Nothing opens before the data managers release it. Then Ana opens the sum, 65, from 40 and 25. In an empty browser she brings her keys from the copy, and the same result opens there.
+5. With silo A stopped, she sends one more run to it, and ends the study now. Silo A comes back, and refuses the run, signed, because the study ended.
+
+On the way it checks what must not happen: a result with a byte changed on the way does not open, an approval with a changed signature or none does not count, no access or refresh token is written in the browser, no page asks anything the editor's Content Security Policy does not allow, and no page throws an error nobody caught. It goes through the notices of Needs you where one leads to the next step. When a step fails, the screen, the trace and the console of each browser are in `.local/test-editor/<time>/`, and the message says how to open the trace.
 
 [tests/test_flow.py](tests/test_flow.py) goes through the real services and, for the data managers, through each node's own login and page:
 
@@ -92,7 +102,7 @@ The settings are in `env/`, one file for each part, made from the `.env.example`
 5. A job sent while a node is offline waits for it. A result released while the coordinator is down arrives once it is back.
 6. A silo renews its certificate: once a site list has the new one, its agent changes to it with no restart.
 
-Every run makes a new study, so it can run again at any time. Silo A gets the tool from the public registry and silo B from its own. `make test T='-k two-silos'` runs one setup only.
+Every run makes a new study, so it can run again at any time. Silo A gets the tool from the public registry and silo B from its own. `make test T='-k two-silos'` runs one setup only, and `make test T='-k editor'` the editor's test only.
 
 ### Connect a TRE
 

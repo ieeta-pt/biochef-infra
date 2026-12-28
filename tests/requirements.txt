@@ -1,5 +1,6 @@
 # What `make test` runs with, through uv.
 cryptography==49.0.0
+playwright==1.66.1
 pyrage==1.3.0
 pytest==9.2.0
 requests==2.32.5

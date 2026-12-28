@@ -3,8 +3,11 @@ the coordinator, and each node's agent and page. `make test` runs it on the two 
 gets its tools from the public registry, the other from a registry of its own), and on the
 TRE that `make tre` connected.
 
-The editor's part is scripts/researcher.py, until the editor has login, studies and jobs.
-Every run makes new people's keys, a new study and new jobs, so it can run again at any time.
+The researchers are scripts/researcher.py, which calls the services as the editor does. It is
+how the flow runs on a TRE, and how it does what the editor does not do on purpose: a job sent
+while the coordinator is down, or after a node renewed its certificate. test_editor.py does the
+same study through the editor, in a browser. Every run makes new people's keys, a new study and
+new jobs, so it can run again at any time.
 """
 
 import os
@@ -54,7 +57,7 @@ class TestFlow:
             name="make test", goal=f"make test at {researcher.at()}")
         assert not researcher.approved(ana, setup.kept["study"])
 
-    def test_the_invitation_came_by_email_and_opens_the_editor(self, setup):
+    def test_the_invitation_came_by_email_with_its_link(self, setup):
         (text,) = invitations(setup.kept["bruno"].sub, setup.kept["study"]["study_id"])
         (link,) = re.findall(r"https://\S+/#/invite/\S+", text)
         assert link.startswith(os.environ["EDITOR_URL"] + "/#/invite/")
