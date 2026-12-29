@@ -704,5 +704,10 @@ class TestEditor:
         said = [line for line in world.console if "Content Security Policy" in line or "Content-Security-Policy" in line]
         assert not said, said
 
+    def test_no_request_came_through_the_connection_of_another_name(self, world, setup):
+        """What Safari does when one certificate covers several names, and Caddy answers 421."""
+        said = [line for line in world.console if re.search(r"(?:code|status)(?: of)?:? 421", line)]
+        assert not said, said
+
     def test_no_page_threw_an_error_nobody_caught(self, world, setup):
         assert not world.errors, world.errors

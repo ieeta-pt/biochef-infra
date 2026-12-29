@@ -32,7 +32,7 @@ None of them take variables. The host's `.env` picks the environment and the var
 | 1 | One door | Only Caddy publishes 80/443; every other service sits on internal Docker networks. Docker-published ports bypass `ufw`, so publish nothing else. |
 | 2 | Host firewall | Allow 80/443. Allow 22 only from IEETA or the VPN. |
 | 3 | Admin surfaces | No public route. Use an SSH tunnel; or a VPN plus a Caddy `remote_ip` allowlist; or `forward_auth` to the IdP. |
-| 4 | TLS | Caddy obtains and renews certificates, except for `sites.coordinator.biochef.app`, whose certificate comes from the federation PKI. Use the DNS-01 challenge if the server isn't reachable from the internet. |
+| 4 | TLS | Caddy obtains and renews certificates, one for each name, except for `sites.coordinator.biochef.app`, whose certificate comes from the federation PKI. Use the DNS-01 challenge if the server isn't reachable from the internet, but not for a wildcard. With one certificate for several names, a browser sends what it asks of one name through its connection to another, and Caddy answers 421, because `sites.coordinator.` asks for a client certificate. Safari does not ask again. |
 | 5 | Headers | HSTS, CSP (must allow `blob:` and `'wasm-unsafe-eval'` for WebAssembly), `nosniff`, Referrer-Policy, frame-ancestors. |
 | 6 | Limits | Request size, timeouts, login rate limits. |
 | 7 | Secrets | A `.env` file outside git with mode 600, or Docker secrets. Signing keys stay in CI, never on the server. |

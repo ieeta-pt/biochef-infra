@@ -15,7 +15,11 @@ services:
     labels: &configured
       biochef.config: ${CONFIG_HASH:?}
     environment:
-      CADDY_TLS: tls /certs/site.pem /certs/site.key
+      # One certificate for each name, from certs.sh.
+      CADDY_TLS: |-
+        tls {
+          load /certs/names
+        }
     volumes:
       - ../config/caddy/login.caddy:/etc/caddy/sites/login.caddy:ro
       - ../config/caddy/site-list.caddy:/etc/caddy/sites/site-list.caddy:ro

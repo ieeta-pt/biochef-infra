@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Makes .local/: the certificates, and the keys that sign in place of production's.
 #
-#   central/   for the BioChef names, from mkcert's CA, which this machine trusts
+#   central/   one for each BioChef name, from mkcert's CA, which this machine trusts
 #   silo-a/    for the door of each silo, and ca.pem, the CAs its containers trust
 #   silo-b/
 #   silo-ca/   the silos' own CA, for a registry inside a silo. This machine does
@@ -70,7 +70,17 @@ certificate() {
   echo "Made a certificate for $*"
 }
 
-certificate .local/central/site "$root" "$BIOCHEF_DOMAIN" "*.$BIOCHEF_DOMAIN" "sites.coordinator.$BIOCHEF_DOMAIN"
+# One for each name, as Caddy gets them in production. With one for all, a browser sends what it
+# asks of a name through the connection it has to another, and Caddy answers 421 to that, because
+# sites.coordinator. asks for a client certificate. Safari does not ask again. Caddy loads them
+# from names/, each with its key in the same file.
+mkdir -p .local/central/names
+for name in "" login. coordinator. sites.coordinator. studies. site-list. mail.; do
+  name=$name$BIOCHEF_DOMAIN
+  certificate ".local/central/$name" "$root" "$name"
+  cat ".local/central/$name.pem" ".local/central/$name.key" > ".local/central/names/$name.pem"
+  chmod 644 ".local/central/names/$name.pem"
+done
 for silo in silo-a silo-b; do
   certificate ".local/$silo/door" "$root" "$silo.localhost"
   certificate ".local/$silo/registry" "$PWD/.local/silo-ca/rootCA.pem" registry.biochef.app
