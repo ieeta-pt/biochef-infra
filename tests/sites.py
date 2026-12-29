@@ -4,6 +4,7 @@ again, and to renew its certificate, as its operator does."""
 
 import html
 import json
+import os
 import re
 import subprocess
 import time
@@ -14,6 +15,28 @@ from pathlib import Path
 import requests
 
 ROOT = Path(__file__).resolve().parent.parent
+
+
+def wait(what, seconds, ready):
+    """The first true answer of `ready`, asked again until then."""
+    deadline = time.monotonic() + seconds
+    while True:
+        answer = ready()
+        if answer:
+            return answer
+        assert time.monotonic() < deadline, f"gave up after {seconds} s waiting for {what}"
+        time.sleep(1)
+
+
+def invitations(email, study_id):
+    """The text of each email sent to `email` about the study, from the mail server of
+    `make up`, which keeps them all."""
+    mail = os.environ["MAIL_URL"] + "/api/v1"
+    found = requests.get(f"{mail}/search", params={"query": f"to:{email}"}, timeout=30)
+    found.raise_for_status()
+    texts = [requests.get(f"{mail}/message/{message['ID']}", timeout=30).json()["Text"]
+             for message in found.json()["messages"]]
+    return [text for text in texts if study_id in text]
 
 
 def compose(unit, *arguments):
@@ -139,3 +162,36 @@ class Silo:
             yield
         finally:
             compose(self.name, "up", "--detach", "--wait", "--no-recreate", "agent")
+
+
+def approve_study(site, study, name, person):
+    """The data manager finds the study on the node's page and approves its version, once the
+    node has checked the members and their access. By its heading, which starts with its name,
+    or its id on an agent that shows no names: the page also lists the others that wait."""
+    page, study_id = site.page(), study["study_id"]
+    heading = (f'<section aria-label="{name}', f'<section aria-label="{study_id}')
+    version = wait(f"the study on the page of {site.name}", 60, lambda: next(
+        (link for link in page.links("/ui/inbox", r"/ui/inbox/study/[^\"/]+")
+         if study_id in (text := page.get(link)) and any(h in text for h in heading)), None))
+    site.grant_access(person, study)
+    wait(f"{site.name} to check the members and their access", 180,
+         lambda: page.can(version, "Approve and sign"))
+    page.click(version, "Approve and sign")
+
+
+def approve_workflow(site, study_id):
+    """The data manager approves the workflow of the study that waits on the node's page."""
+    page = site.page()
+    workflow = wait(f"the workflow on the page of {site.name}", 60, lambda: next(
+        (link for link in page.links("/ui/inbox", r"/ui/workflows/[^\"/]+")
+         if study_id in page.get(link) and page.can(link, "Approve")), None))
+    page.click(workflow, "Approve")
+
+
+def release(site, request_id):
+    """The data manager picks the request on the Requests page, opens its run and releases its
+    file. The page links only to the run of the request that is picked."""
+    page = site.page()
+    (run,) = page.links(f"/ui/_/requests?filter=all&selected={request_id}", r"/ui/runs/[^\"/]+")
+    assert f"Run of {request_id}" in page.get(run)
+    page.click(f"{run}?tab=egress", "Release")

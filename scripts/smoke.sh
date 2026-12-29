@@ -31,6 +31,13 @@ check "its API for agents is not public" 404 "$(status "$COORDINATOR_URL/api/age
 answer=$(curl -sS --cacert $ca -o /dev/null -w '%{http_code}' "$SITES_URL/api/agent/v1/site-list" 2> "$work/refused" || true)
 check "nor at sites.coordinator. without a node's certificate" yes \
   "$([ "$answer" = 000 ] && grep -qiE 'certificate required|reason\(1116\)' "$work/refused" && echo yes || echo no)"
+# With a certificate for other names too, Safari fails, as certs.sh says.
+for address in "$EDITOR_URL" "$COORDINATOR_URL" "$STUDIES_URL" "$LOGIN_URL"; do
+  name=${address#https://}; name=${name%:*}
+  check "the certificate of $name is for it alone" "DNS:$name" "$(echo |
+    openssl s_client -connect "$BIND_HOST:$HTTPS_PORT" -servername "$name" 2>/dev/null |
+    openssl x509 -noout -text 2>/dev/null | grep -o 'DNS:[^, ]*' | paste -sd ' ' -)"
+done
 check "the studies registry answers" 200 "$(status "$STUDIES_URL/healthz")"
 cors() { curl -sS --cacert $ca -o /dev/null -D - -X OPTIONS -H "Origin: $1" \
   -H "Access-Control-Request-Method: POST" -H "Access-Control-Request-Headers: authorization,content-type" \
