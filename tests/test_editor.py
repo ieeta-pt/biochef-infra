@@ -12,6 +12,7 @@ with a limit, never for a fixed time. When a step fails, the screen of each brow
 of each one and what their consoles said are kept in .local/test-editor/<time>/.
 """
 
+import base64
 import functools
 import json
 import os
@@ -159,7 +160,7 @@ class Person:
 
     def notice(self, study, title, seconds=180):
         """Reads the notices again until the one of this study is there, and gives it. The
-        conjunto keeps the studies of earlier runs, so it is found by the study's name too."""
+        studies of earlier runs are still there, so it is found by the study's name too."""
         deadline = time.monotonic() + seconds
         while True:
             self.page.reload()
@@ -259,6 +260,14 @@ def flip(text):
     return text[:middle] + ("A" if text[middle] != "A" else "B") + text[middle + 1:]
 
 
+def ties_keys(token):
+    """If an ID token is the one that ties a person's keys to them. Its nonce is the hash of the
+    keys, and the services do not take it as a login."""
+    claims = token.split(".")[1]
+    nonce = json.loads(base64.urlsafe_b64decode(claims + "=" * (-len(claims) % 4))).get("nonce", "")
+    return bool(nonce) and not nonce.startswith("biochef.login.")
+
+
 def expect_sum(person, setup):
     """The run's result, opened: what each node counted, and the sum the editor makes."""
     ready = person.role("button", re.compile("Ready$"))
@@ -326,7 +335,7 @@ class TestEditor:
         ana.role("tab", "Output").click()
         table = ana.role("region", "What Sum across nodes gave")
         expect(table.get_by_role("row").filter(has_text="Total reads")).to_contain_text("65")
-        ana.shot("02_ana_soma_no_browser")
+        ana.shot("02_ana_sum_in_the_browser")
 
     def test_3_she_signs_in_and_the_workflow_stays(self, world, setup):
         self._3(world, setup)
@@ -339,7 +348,7 @@ class TestEditor:
         ana.go("/#/build")
         expect(ana.page.get_by_role("group").filter(has_text="Sum across nodes")).to_be_visible(timeout=MINUTE)
         expect(ana.page.get_by_role("group").filter(has_text="Fastq Info (GTO)")).to_be_visible()
-        ana.shot("03_ana_entrou")
+        ana.shot("03_ana_signed_in")
 
     def test_4_she_makes_the_study_with_a_copy_of_her_keys_and_invites_bruno(self, world, setup):
         self._4(world, setup)
@@ -376,7 +385,7 @@ class TestEditor:
         ana.through_login(r"/#/studies/sha256")
         expect(ana.role("heading", "People")).to_be_visible(timeout=MINUTE)
         world.kept["study"] = the_study(ana)
-        ana.shot("04_ana_estudo_criado")
+        ana.shot("04_ana_made_the_study")
 
     def test_5_bruno_opens_the_email_on_his_phone_accepts_and_makes_his_keys(self, world, setup):
         self._5(world, setup)
@@ -400,7 +409,7 @@ class TestEditor:
         # The cards of earlier runs, made with other keys, say so. This one is of the keys he has.
         expect(card).not_to_contain_text("other keys")
         card.scroll_into_view_if_needed()
-        bruno.shot("05_bruno_aceitou")
+        bruno.shot("05_bruno_accepted")
 
     def test_6_ana_compares_his_key_code_and_both_sign_version_1(self, world, setup):
         self._6(world, setup)
@@ -414,7 +423,7 @@ class TestEditor:
         expect(confirm).to_be_visible(timeout=MINUTE)
         shown = CODE.findall(panel.inner_text())
         assert shown == [world.kept["bruno_code"]], f"Ana's screen shows {shown}, Bruno's {world.kept['bruno_code']}"
-        ana.shot("06a_ana_compara")
+        ana.shot("06a_ana_compares")
         confirm.click()
         expect(confirm).to_be_hidden(timeout=MINUTE)
         ana.page.keyboard.press("Escape")
@@ -428,7 +437,7 @@ class TestEditor:
         bruno.tap(bruno.role("button", "Sign version 1", exact=True))
         bruno.through_login(r"/#/studies/sha256")
         expect(bruno.page.get_by_text(re.compile("2 of 2 signed"))).to_be_visible(timeout=2 * MINUTE)
-        bruno.shot("06b_bruno_assinou")
+        bruno.shot("06b_bruno_signed")
 
     def test_7_the_nodes_approve_the_version_and_the_workflow_she_shares(self, world, setup):
         self._7(world, setup)
@@ -455,7 +464,7 @@ class TestEditor:
         expect(share).to_be_hidden(timeout=MINUTE)
         for site in setup.sites:
             approve_workflow(site, study)
-        ana.shot("07_ana_partilhou")
+        ana.shot("07_ana_shared")
 
     def test_a_forged_approval_does_not_count(self, world, setup):
         self._forged(world, setup)
@@ -494,7 +503,7 @@ class TestEditor:
                 expect(ana.page.get_by_text(f"Not verified. {site.name}'s signature does not match the list of nodes.")).to_be_visible(timeout=MINUTE)
             expect(ana.page.get_by_text(re.compile(r"accepted by 0 of 2 nodes"))).to_be_visible()
             expect(ana.role("link", re.compile(f"^Run {re.escape(world.kept['workflow'])}"))).to_have_count(0)
-            ana.shot("07b_ana_aprovacao_forjada")
+            ana.shot("07b_ana_forged_approval")
         finally:
             ana.page.unroute_all()
 
@@ -523,7 +532,7 @@ class TestEditor:
             bruno.tap(boxes.nth(index))
             said = bruno.page.get_by_text("Your access to this data is not approved yet.")
             expect(said.first).to_be_visible(timeout=MINUTE)
-            bruno.shot(f"08_bruno_recusado_{site.name}")
+            bruno.shot(f"08_bruno_refused_{site.name}")
             bruno.page.go_back()
             expect(boxes).to_have_count(2, timeout=MINUTE)
 
@@ -537,7 +546,7 @@ class TestEditor:
         ana.go(results)
         expect(ana.page.get_by_text(re.compile("^No results yet"))).to_be_visible(timeout=MINUTE)
         expect(ana.role("button", re.compile("Ready$"))).to_have_count(0)
-        ana.shot("09a_ana_antes_de_libertar")
+        ana.shot("09a_ana_before_the_release")
         # Away from the results, which count as seen once open, so the notice comes.
         ana.go(f"/#/studies/{quote(study, safe='')}")
         for site in setup.sites:
@@ -546,7 +555,7 @@ class TestEditor:
             release(site, run["request_id"])
         ana.notice(name, "Results are ready").get_by_role("link", name="See the results").click()
         expect_sum(ana, setup)
-        ana.shot("09b_ana_soma")
+        ana.shot("09b_ana_sum")
 
     def test_10_ana_brings_her_keys_from_the_copy_into_an_empty_browser(self, world, setup):
         self._10(world, setup)
@@ -565,7 +574,7 @@ class TestEditor:
         other.role("button", "Bring the keys").click()
         other.through_login(r"/#/account")
         expect(other.page.get_by_text(re.compile("Brought from your copy"))).to_be_visible(timeout=MINUTE)
-        other.shot("10a_ana_chaves_da_copia")
+        other.shot("10a_ana_keys_from_the_copy")
 
     def test_a_result_changed_on_the_way_does_not_open(self, world, setup):
         self._changed(world, setup)
@@ -592,7 +601,7 @@ class TestEditor:
             if ready.count():
                 ready.first.click()
             expect(changed.first).to_be_visible(timeout=MINUTE)
-            ana.shot("10b_ana_byte_trocado")
+            ana.shot("10b_ana_changed_byte")
         finally:
             ana.page.unroute_all()
 
@@ -604,7 +613,7 @@ class TestEditor:
         other = world.people["ana elsewhere"]
         other.page.reload()
         expect_sum(other, setup)
-        other.shot("10c_ana_resultado_noutro_browser")
+        other.shot("10c_ana_same_sum_elsewhere")
 
     def test_11_a_node_that_was_away_refuses_a_run_once_the_study_ended(self, world, setup):
         self._11(world, setup)
@@ -645,31 +654,33 @@ class TestEditor:
         expect(ana.page.get_by_text("The study has ended.").first).to_be_visible(timeout=MINUTE)
         assert away.name in ana.text() and "Not verified" not in ana.text(), ana.text()[:1500]
         expect(ana.role("link", re.compile("^Run "))).to_have_count(0)
-        ana.shot("11_ana_fim")
+        ana.shot("11_ana_the_study_ended")
 
     def test_no_token_is_written_in_the_browser(self, world, setup):
         self._tokens(world, setup)
 
     @step
     def _tokens(self, world, setup):
-        """The pages may keep the ID token in sessionStorage, which is where it lives, and that
-        it is found there proves the search works. No access token or refresh token anywhere."""
+        """The ID token of a login lives in sessionStorage and nowhere else, and that it is found
+        there proves the search works. The one that ties a person's keys to them stays with the keys
+        and goes in the documents of the study, for the nodes to check. No access token or refresh
+        token anywhere."""
         kinds = {kind for _, kind, _ in world.tokens}
         assert {"access_token", "id_token"} <= kinds, f"LS Login gave {sorted(kinds)}"
-        found, wrong, elsewhere = set(), [], []
+        logins = {token for _, kind, token in world.tokens if kind == "id_token" and not ties_keys(token)}
+        found, wrong = set(), []
         for who, kind, token in world.tokens:
+            if kind == "id_token" and token not in logins:
+                continue
             for person, where, text in world.written:
                 if person == who and token in text:
-                    # Where, and under what name, never the token itself.
-                    said = f"{who}: {kind} in {where} ({text.split('=', 1)[0][:60] if '=' in text else text[:60].split(token)[0]})"
-                    if kind == "id_token":
-                        found.add(who) if where == "sessionStorage" else elsewhere.append(said)
+                    if token in logins and where == "sessionStorage":
+                        found.add(who)
                     else:
-                        wrong.append(said)
-        # The ID token may go where a run that waits to be sent keeps it, for the node to read.
-        (world.folder / "id_token.txt").write_text("\n".join(sorted(set(elsewhere))) + "\n")
+                        # Where, and what was written before it, never the token itself.
+                        wrong.append(f"{who}: {kind} in {where}, after {text.split(token)[0][-60:]}")
         assert not wrong, wrong
-        assert found == {who for who, kind, _ in world.tokens if kind == "id_token"}, f"the ID token was found in sessionStorage only for {sorted(found)}"
+        assert found == {who for who, _, token in world.tokens if token in logins}, f"the ID token was found in sessionStorage only for {sorted(found)}"
 
     def test_every_request_is_one_the_csp_allows(self, world, setup):
         self._csp(world, setup)

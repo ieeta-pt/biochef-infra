@@ -91,7 +91,7 @@ The settings are in `env/`, one file for each part, made from the `.env.example`
 4. Nothing opens before the data managers release it. Then Ana opens the sum, 65, from 40 and 25. In an empty browser she brings her keys from the copy, and the same result opens there.
 5. With silo A stopped, she sends one more run to it, and ends the study now. Silo A comes back, and refuses the run, signed, because the study ended.
 
-On the way it checks what must not happen: a result with a byte changed on the way does not open, an approval with a changed signature or none does not count, no access or refresh token is written in the browser, no page asks anything the editor's Content Security Policy does not allow, and no page throws an error nobody caught. It goes through the notices of Needs you where one leads to the next step. When a step fails, the screen, the trace and the console of each browser are in `.local/test-editor/<time>/`, and the message says how to open the trace.
+On the way it checks what must not happen: a result with a byte changed on the way does not open, an approval with a changed signature or none does not count, no access or refresh token is written in the browser and the ID token of a login is only in `sessionStorage`, no page asks anything the editor's Content Security Policy does not allow, and no page throws an error nobody caught. It goes through the notices of Needs you where one leads to the next step. When a step fails, the screen, the trace and the console of each browser are in `.local/test-editor/<time>/`, and the message says how to open the trace.
 
 [tests/test_flow.py](tests/test_flow.py) goes through the real services and, for the data managers, through each node's own login and page:
 
