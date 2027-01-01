@@ -93,6 +93,13 @@ The settings are in `env/`, one file for each part, made from the `.env.example`
 
 On the way it checks what must not happen: a result with a byte changed on the way does not open, an approval with a changed signature or none does not count, no access or refresh token is written in the browser and the ID token of a login is only in `sessionStorage`, no page asks anything the editor's Content Security Policy does not allow, and no page throws an error nobody caught. It goes through the notices of Needs you where one leads to the next step. When a step fails, the screen, the trace and the console of each browser are in `.local/test-editor/<time>/`, and the message says how to open the trace.
 
+[tests/test_study_changes.py](tests/test_study_changes.py) changes a study while it goes on, in the same two browsers. It starts from a study made by the same steps, up to its first results:
+
+1. Ana adds a step to the workflow and shares it again, which makes version 2 of it. The editor shows her what changed between the two.
+2. She gives the study a later end, and she and Bruno sign version 2 of the study. No node approved it yet, so version 1 holds, and a run goes to both nodes with it.
+3. Silo A approves version 2. One run goes only to nodes on the same version, so the next goes to silo A alone. Then silo B approves it too, and the history of the study has all of it, with what each node signed.
+4. Bruno makes new keys and sends them to the study. Ana compares his key code, and both sign version 3 with them. Silo A checks them against LS Login, approves the version, and takes a run he signs with them. It refuses it over his access to the data, and not over his keys.
+
 [tests/test_flow.py](tests/test_flow.py) goes through the real services and, for the data managers, through each node's own login and page:
 
 1. Ana and Bruno log in, with new keys. Ana proposes a study and invites Bruno by email. He joins with the link, both accept it, and Ana adds a workflow. Each job says which dataset goes to its input.
@@ -102,7 +109,7 @@ On the way it checks what must not happen: a result with a byte changed on the w
 5. A job sent while a node is offline waits for it. A result released while the coordinator is down arrives once it is back.
 6. A silo renews its certificate: once a site list has the new one, its agent changes to it with no restart.
 
-Every run makes a new study, so it can run again at any time. Silo A gets the tool from the public registry and silo B from its own. `make test T='-k two-silos'` runs one setup only, and `make test T='-k editor'` the editor's test only.
+Every run makes a new study, so it can run again at any time. Silo A gets the tool from the public registry and silo B from its own. `make test T='-k two-silos'` runs one setup only, `make test T='-k editor'` the first of the editor's tests only, and `make test T='-k study_changes'` the second.
 
 ### Connect a TRE
 
