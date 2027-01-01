@@ -109,6 +109,8 @@ On the way it checks what must not happen: a result with a byte changed on the w
 5. A job sent while a node is offline waits for it. A result released while the coordinator is down arrives once it is back.
 6. A silo renews its certificate: once a site list has the new one, its agent changes to it with no restart.
 
+[tests/test_tools.py](tests/test_tools.py) looks at every signed tool in the image of the nodes, and says which would not start there: one that asks for a library the image does not have, or for a newer one.
+
 Every run makes a new study, so it can run again at any time. Silo A gets the tool from the public registry and silo B from its own. `make test T='-k two-silos'` runs one setup only, `make test T='-k editor'` the first of the editor's tests only, and `make test T='-k study_changes'` the second.
 
 ### Connect a TRE
